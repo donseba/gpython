@@ -313,6 +313,12 @@ func (a Float) M__int__() (Object, error) {
 	if a >= IntMin && a <= IntMax {
 		return Int(a), nil
 	}
+	if math.IsInf(float64(a), 0) {
+		return nil, ExceptionNewf(OverflowError, "cannot convert float infinity to integer")
+	}
+	if math.IsNaN(float64(a)) {
+		return nil, ExceptionNewf(ValueError, "cannot convert float NaN to integer")
+	}
 	frac, exp := math.Frexp(float64(a))              // x = frac << exp; 0.5 <= abs(x) < 1
 	fracInt := int64(frac * (1 << float64precision)) // x = frac << (exp - float64precision)
 	res := big.NewInt(fracInt)

@@ -94,7 +94,7 @@ const (
 	InternalMethodDir
 )
 
-var MethodType = NewType("method", "method object")
+var MethodType = NewType("builtin_function_or_method", "method object")
 
 // Type of this object
 func (o *Method) Type() *Type {
@@ -316,3 +316,7 @@ var _ I__call__ = (*Method)(nil)
 var _ I__get__ = (*Method)(nil)
 var _ I__eq__ = (*Method)(nil)
 var _ I__ne__ = (*Method)(nil)
+
+func (m *Method) M__repr__() (Object, error) {
+	return String("<built-in function " + m.Name + ">"), nil
+}

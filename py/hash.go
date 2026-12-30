@@ -49,6 +49,9 @@ func init() {
 		hash, err := Hash(self)
 		return Int(hash), err
 	}, 0, "Return hash(self).")
+	ObjectType.Dict["__new__"] = objectNew
+	ObjectType.Dict["__setattr__"] = objectSetAttr
+	ObjectType.Dict["__delattr__"] = objectDelAttr
 	for _, t := range []*Type{ListType, SetType, DictType} {
 		t.Dict["__hash__"] = None
 	}
@@ -85,6 +88,12 @@ func identityHash(v Object) int64 {
 func ownHash(v Object) (int64, bool, error) {
 	class := classOf(v)
 	if class == nil {
+		if h, ok := v.(I__hash__); ok {
+			// A Go type of another package
+			res, err := h.M__hash__()
+			hash, _ := res.(Int)
+			return int64(hash), err == nil, err
+		}
 		return 0, false, nil
 	}
 	fn := class.Lookup("__hash__")
@@ -98,8 +107,10 @@ func ownHash(v Object) (int64, bool, error) {
 	if err != nil {
 		return 0, false, err
 	}
-	switch res.(type) {
-	case Int, Bool, *BigInt:
+	switch x := res.(type) {
+	case Int:
+		return int64(x), true, nil
+	case Bool, *BigInt:
 		hash, err := Hash(res)
 		return hash, true, err
 	}
@@ -123,6 +134,9 @@ func (h *hasher) enter() error {
 func hashKey(v Object) (interface{}, error) { return new(hasher).key(v) }
 
 func (h *hasher) key(v Object) (interface{}, error) {
+	if items, ok := TupleItems(v); ok {
+		v = items // a namedtuple is the same key as a tuple
+	}
 	if err := h.enter(); err != nil {
 		return nil, err
 	}
@@ -189,7 +203,7 @@ func (h *hasher) key(v Object) (interface{}, error) {
 			return looseKey(hashBytes(out.Bytes())), nil
 		}
 		return tupleKey(out.String()), nil
-	case *List, *Set, Mapping:
+	case *List, *Set, Mapping, *Deque:
 		return nil, unhashable(v)
 	}
 	if hash, ok, err := ownHash(v); ok || err != nil {
@@ -268,7 +282,7 @@ func (h *hasher) anyHash(v Object) (int64, error) {
 		result := int64(hash)
 		x.hash = &result
 		return result, nil
-	case *List, *Set, Mapping:
+	case *List, *Set, Mapping, *Deque:
 		return 0, unhashable(v)
 	}
 	if hash, ok, err := ownHash(v); ok || err != nil {

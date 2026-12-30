@@ -1,0 +1,231 @@
+datetime.timedelta(0) 0:00:00 0 0 0 0.0 False 0:00:00 0:00:00 0:00:00
+datetime.timedelta(days=1) 1 day, 0:00:00 1 0 0 86400.0 True -1 day, 0:00:00 1 day, 0:00:00 1 day, 0:00:00
+datetime.timedelta(days=1, seconds=2, microseconds=3) 1 day, 0:00:02.000003 1 2 3 86402.000003 True -2 days, 23:59:57.999997 1 day, 0:00:02.000003 1 day, 0:00:02.000003
+datetime.timedelta(days=-1) -1 day, 0:00:00 -1 0 0 -86400.0 True 1 day, 0:00:00 1 day, 0:00:00 -1 day, 0:00:00
+datetime.timedelta(days=1, seconds=3600) 1 day, 1:00:00 1 3600 0 90000.0 True -2 days, 23:00:00 1 day, 1:00:00 1 day, 1:00:00
+datetime.timedelta(days=9, seconds=11045, microseconds=6007) 9 days, 3:04:05.006007 9 11045 6007 788645.006007 True -10 days, 20:55:54.993993 9 days, 3:04:05.006007 9 days, 3:04:05.006007
+datetime.timedelta(days=-1, seconds=86399) -1 day, 23:59:59 -1 86399 0 -1.0 True 0:00:01 0:00:01 -1 day, 23:59:59
+datetime.timedelta(days=1, seconds=43200) 1 day, 12:00:00 1 43200 0 129600.0 True -2 days, 12:00:00 1 day, 12:00:00 1 day, 12:00:00
+datetime.timedelta(microseconds=100000) 0:00:00.100000 0 0 100000 0.1 True -1 day, 23:59:59.900000 0:00:00.100000 0:00:00.100000
+datetime.timedelta(0) 0:00:00 0 0 0 0.0 False 0:00:00 0:00:00 0:00:00
+datetime.timedelta(microseconds=2) 0:00:00.000002 0 0 2 2e-06 True -1 day, 23:59:59.999998 0:00:00.000002 0:00:00.000002
+datetime.timedelta(microseconds=2) 0:00:00.000002 0 0 2 2e-06 True -1 day, 23:59:59.999998 0:00:00.000002 0:00:00.000002
+datetime.timedelta(days=-1, seconds=85500) -1 day, 23:45:00 -1 85500 0 -900.0 True 0:15:00 0:15:00 -1 day, 23:45:00
+datetime.timedelta(days=-2, seconds=1) -2 days, 0:00:01 -2 1 0 -172799.0 True 1 day, 23:59:59 1 day, 23:59:59 -2 days, 0:00:01
+datetime.timedelta(seconds=8640, microseconds=330000) 2:24:00.330000 0 8640 330000 8640.33 True -1 day, 21:35:59.670000 2:24:00.330000 2:24:00.330000
+datetime.timedelta(microseconds=1000) 0:00:00.001000 0 0 1000 0.001 True -1 day, 23:59:59.999000 0:00:00.001000 0:00:00.001000
+1:07:00 0:53:00 2:00:00 3:00:00 1:30:00 0:08:34.285714 0:24:00 8.571428571428571 8 0:08:34.285714 0:04:00 (8, datetime.timedelta(seconds=240))
+True True True 1 1:07:00 1:00:00 -999999999 days, 0:00:00
+999999999 days, 23:59:59.999999 0:00:00.000001 [datetime.timedelta(seconds=420), datetime.timedelta(seconds=3600)] 0:06:00 -1 day, 23:00:00
+TypeError
+TypeError
+TypeError
+False True
+2024-02-29 datetime.date(2024, 2, 29) 2024 2 29 3 4 datetime.IsoCalendarDate(year=2024, week=9, weekday=4) 738945
+2024-02-29 Thu Feb 29 00:00:00 2024 2024-02-01 2023-01-29 2024-03-01 2023-12-31
+366 days, 0:00:00 2024-03-02 2024-03-01 True True
+time.struct_time(tm_year=2024, tm_mon=2, tm_mday=29, tm_hour=0, tm_min=0, tm_sec=0, tm_wday=3, tm_yday=60, tm_isdst=-1) 1 0001-01-01 9999-12-31 1 day, 0:00:00
+(2024, 9, 4) 9
+2021-07-29 0001-01-01 9999-12-31
+2021-01-01 2021-01-04
+True
+True
+[(2015, 53, 4), (2016, 52, 6), (2017, 52, 7), (2019, 1, 1), (2020, 1, 2), (2020, 53, 4), (2021, 52, 5), (2022, 52, 6), (2023, 52, 7), (2025, 1, 2), (2026, 1, 3), (2026, 53, 4)]
+[1, 53, 52, 1, 1, 1, 53, 52, 52, 1, 1, 1] datetime.IsoCalendarDate(year=9999, week=52, weekday=5)
+datetime.IsoCalendarDate(year=1, week=1, weekday=1)
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ValueError
+ValueError
+OverflowError
+OverflowError
+TypeError
+TypeError
+TypeError
+TypeError
+no error: False
+ValueError
+ValueError
+ValueError
+False True
+no error: datetime.date(2020, 1, 2)
+no error: datetime.date(2020, 1, 2)
+no error: datetime.date(2020, 1, 1)
+no error: datetime.date(2020, 1, 1)
+no error: datetime.date(2019, 12, 30)
+no error: datetime.date(2019, 12, 30)
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+01:02:03.000004 datetime.time(1, 2, 3, 4) 1 2 3 4 None 0 01:02
+01:02:03.000 01 05:02:03.000004 00:00:00
+datetime.time(0, 0) 01:00:00 datetime.time(1, 2) datetime.time(1, 2, 3) 00:00:00 23:59:59.999999
+True True True datetime.time(1, 0, fold=1)
+datetime.time(1, 0, tzinfo=datetime.timezone.utc) 01:00:00+02:00
+True
+True 01-02-03.000004 01 AM 01:02 None
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+no error: False
+TypeError
+ValueError
+TypeError
+TypeError
+no error: datetime.time(1, 2)
+no error: datetime.time(1, 0)
+no error: datetime.time(1, 2)
+no error: datetime.time(1, 2, 3)
+no error: datetime.time(1, 2, 3, 500000)
+no error: datetime.time(1, 2, 3, 123456)
+no error: datetime.time(1, 2)
+no error: datetime.time(1, 2, tzinfo=datetime.timezone.utc)
+no error: datetime.time(1, 2, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600)))
+no error: datetime.time(1, 2, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=81000)))
+no error: datetime.time(1, 2, 3, tzinfo=datetime.timezone(datetime.timedelta(seconds=3723, microseconds=500000)))
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+2024-02-29 13:04:05.678900 datetime.datetime(2024, 2, 29, 13, 4, 5, 678900) 2024-02-29 13:04:05.678900 2024 13 4 5 678900
+2024-02-29T13:04:05.678900 2024-02-29 13:04 2024-02-29T13:04:05.678 3
+datetime.IsoCalendarDate(year=2024, week=9, weekday=4) Thu Feb 29 13:04:05 2024 time.struct_time(tm_year=2024, tm_mon=2, tm_mday=29, tm_hour=13, tm_min=4, tm_sec=5, tm_wday=3, tm_yday=60, tm_isdst=-1) 2020-02-29 13:04:05.678900+00:00 2024-03-01 13:04:06.678900
+2024-02-28 13:04:05.678900 59 days, 13:04:05.678900 True True 0001-01-01 00:00:00
+9999-12-31 23:59:59.999999 0:00:00.000001 datetime.datetime(2020, 1, 1, 0, 0) 2020-01-01 00:00:00 datetime.datetime(2020, 1, 1, 1, 1, 1)
+datetime.datetime(2020, 1, 1, 0, 0, fold=1) True 1
+2024-02-29 13:04:05.678900 24 Thu Thursday Feb February 29 060 08 09 4 4 2024 09 01 PM % || Thu Feb 29 13:04:05 2024 | 02/29/24 | 13:04:05 29 29
+ abc%d 29/02 2024-02-29 13:04:05.678900 February
+29 00:00 5 05
+['01 00 52 2022 001', '01 01 01 2023 002', '01 01 01 2023 007', '02 01 01 2023 008', '02 02 02 2023 009']
+52 53 01 2025 366
+['12AM', '01AM', '11AM', '12PM', '01PM', '11PM']
+2024-07-01 12:00:00+01:00 datetime.datetime(2024, 7, 1, 12, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600), 'CET')) 1:00:00 CET None 2024-07-01 11:00:00+00:00 2024-07-01 05:30:00-05:30
+1719831600.0 True True 0:00:00
++0100 CET +01:00 time.struct_time(tm_year=2024, tm_mon=7, tm_mday=1, tm_hour=11, tm_min=0, tm_sec=0, tm_wday=0, tm_yday=183, tm_isdst=0) 12:00:00+01:00 12:00:00 2024-07-01T12:00:00+01:00
+2020-01-01 00:00:00-05:30 2020-01-02 03:04:00
+2020-01-02 03:00:00+00:00
+2020-01-02 03:00:00+00:00 2024-07-02 12:00:00+01:00 2024-07-01 12:00:00
+False
+TypeError
+TypeError
+no error: False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ValueError
+TypeError
+OverflowError
+ValueError
+TypeError
+False True
+UTC datetime.timezone.utc 0:00:00 UTC None True True
+CET datetime.timezone(datetime.timedelta(seconds=3600), 'CET') 1:00:00 CET None False False
+UTC-05:30 datetime.timezone(datetime.timedelta(days=-1, seconds=66600)) -1 day, 18:30:00 UTC-05:30 None False False
+UTC datetime.timezone.utc 0:00:00 UTC None True True
+X datetime.timezone(datetime.timedelta(0), 'X') 0:00:00 X None True False
+UTC+01:01:01 datetime.timezone(datetime.timedelta(seconds=3661)) 1:01:01 UTC+01:01:01 None False False
+UTC-23:59 datetime.timezone(datetime.timedelta(days=-1, seconds=60)) -1 day, 0:01:00 UTC-23:59 None False False
+UTC+23:59 datetime.timezone(datetime.timedelta(seconds=86340)) 23:59:00 UTC+23:59 None False False
+ValueError
+TypeError
+TypeError
+True 1 9999 1
+1970-01-01 00:00:00+00:00 1970-01-01 00:00:01.500000+00:00 1969-12-31 23:59:58.750000+00:00
+2001-09-09 02:46:40+01:00 2023-11-14 22:13:20.123456+00:00
+0.0 1577836800.5
+no error: datetime.datetime(2020, 1, 2, 0, 0)
+no error: datetime.datetime(2020, 1, 2, 3, 0)
+no error: datetime.datetime(2020, 1, 2, 3, 4)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5, 123000)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5, 123456)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5, tzinfo=datetime.timezone(datetime.timedelta(seconds=7200)))
+no error: datetime.datetime(2020, 1, 2, 3, 4)
+no error: datetime.datetime(2020, 1, 1, 3, 4)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=84600)))
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+no error: datetime.datetime(2020, 1, 2, 3, 4, tzinfo=datetime.timezone(datetime.timedelta(seconds=7200)))
+ValueError
+ValueError
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5)
+no error: datetime.datetime(2020, 2, 1, 0, 0)
+no error: datetime.datetime(1999, 2, 1, 0, 0)
+no error: datetime.datetime(2020, 1, 5, 0, 0)
+no error: datetime.datetime(2020, 1, 5, 0, 0)
+no error: datetime.datetime(1900, 1, 1, 15, 0)
+no error: datetime.datetime(1900, 1, 1, 0, 0)
+no error: datetime.datetime(1900, 1, 1, 12, 30)
+no error: datetime.datetime(1900, 1, 1, 0, 0, 5, 250000)
+no error: datetime.datetime(2020, 2, 29, 0, 0)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5, tzinfo=datetime.timezone(datetime.timedelta(seconds=5400)))
+no error: datetime.datetime(1900, 1, 1, 3, 4, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=81000)))
+no error: datetime.datetime(1900, 1, 1, 3, 0, tzinfo=datetime.timezone.utc)
+no error: datetime.datetime(1900, 1, 1, 3, 0)
+no error: datetime.datetime(1900, 1, 1, 3, 0, tzinfo=datetime.timezone(datetime.timedelta(0), 'UTC'))
+no error: datetime.datetime(2020, 3, 9, 0, 0)
+no error: datetime.datetime(2020, 3, 8, 0, 0)
+no error: datetime.datetime(2020, 3, 15, 0, 0)
+no error: datetime.datetime(2021, 1, 1, 0, 0)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5)
+no error: datetime.datetime(2020, 1, 2, 3, 4, 5)
+no error: datetime.datetime(1900, 1, 1, 10, 0)
+no error: datetime.datetime(1900, 1, 5, 0, 0)
+no error: datetime.datetime(1900, 1, 5, 0, 0)
+no error: datetime.datetime(2020, 1, 2, 0, 0)
+no error: datetime.datetime(1900, 11, 1, 0, 0)
+no error: datetime.datetime(2020, 1, 1, 0, 0)
+no error: datetime.datetime(1900, 1, 1, 0, 0)
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+TypeError
+2000-01-02 E(2000, 1, 2) 24 E E
+True E
+2024-07-01 12:00:00+02:00 W
+2024-07-01 14:00:00+02:00 2024-01-01 13:00:00+01:00
+1
+NotImplementedError
+UTC
+{"d": "2024-02-29 13:04:05.678900"} [datetime.datetime(2020, 1, 1, 0, 0), datetime.datetime(2020, 1, 2, 0, 0)]
+24

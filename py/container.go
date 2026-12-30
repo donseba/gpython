@@ -12,6 +12,7 @@ package py
 import (
 	"bytes"
 	"reflect"
+	"strconv"
 )
 
 // maxReprSize limits the bytes of a repr. A short script can make a list that
@@ -63,6 +64,12 @@ func (w *reprWriter) write(v Object) error {
 			return nil
 		}
 		return w.items(reflect.ValueOf(x).Pointer(), "frozenset({", "})", "frozenset({...})", x.dict.Keys())
+	case *Deque:
+		end := "])"
+		if x.maxLen >= 0 {
+			end = "], maxlen=" + strconv.Itoa(x.maxLen) + ")"
+		}
+		return w.items(reflect.ValueOf(x).Pointer(), "deque([", end, "[...]", x.Items())
 	case Mapping:
 		return w.mapping(x)
 	}
@@ -111,14 +118,43 @@ func (w *reprWriter) items(pointer uintptr, start, end, again string, items []Ob
 }
 
 func (w *reprWriter) mapping(m Mapping) error {
+	d, _ := m.(*Dict)
+	if d != nil && d.class == nil {
+		d = nil
+	}
 	if !w.enter(reflect.ValueOf(m).Pointer()) {
+		if d != nil {
+			w.out.WriteString(d.class.Name + "(...)")
+			return nil
+		}
 		w.out.WriteString("{...}")
 		return nil
 	}
 	defer w.leave()
 
+	keys := m.Keys()
+	if d != nil {
+		w.out.WriteString(d.class.Name + "(")
+		defer w.out.WriteByte(')')
+		switch {
+		case d.class == DefaultDictType:
+			if err := w.write(d.factory); err != nil {
+				return err
+			}
+			w.out.WriteString(", ")
+		case len(keys) == 0:
+			return nil
+		case d.class == CounterType:
+			if items, err := d.mostCommon(); err == nil {
+				for i, item := range items {
+					keys[i] = item.(Tuple)[0]
+				}
+			}
+		}
+	}
+
 	w.out.WriteByte('{')
-	for i, key := range m.Keys() {
+	for i, key := range keys {
 		if i != 0 {
 			w.out.WriteString(", ")
 		}
@@ -177,9 +213,22 @@ func (c *comparison) eq(a, b Object) (bool, error) {
 			}
 			return c.items(x.Items, y.Items)
 		}
+	case *Deque:
+		if y, ok := b.(*Deque); ok {
+			return c.items(x.Items(), y.Items())
+		}
 	case Mapping:
 		if y, ok := b.(Mapping); ok {
-			return c.mapping(x, y)
+			equal, err := c.mapping(x, y)
+			if err != nil || !equal {
+				return false, err
+			}
+			if x, ok := a.(*Dict); ok && x.class == OrderedDictType {
+				if y, ok := b.(*Dict); ok && y.class == OrderedDictType {
+					return c.items(x.Keys(), y.Keys())
+				}
+			}
+			return true, nil
 		}
 	}
 	res, err := Eq(a, b)

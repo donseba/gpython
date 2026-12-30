@@ -1,0 +1,86 @@
+Counter({'a': 5, 'b': 2, 'r': 2, 'c': 1, 'd': 1}) 5 0 5 [('a', 5), ('b', 2)] [('a', 5), ('b', 2), ('r', 2), ('c', 1), ('d', 1)] 11 ['a', 'a', 'a', 'a', 'a', 'b', 'b', 'c', 'd', 'r', 'r']
+{'a': 5, 'b': 2, 'r': 2, 'c': 1, 'd': 1} False
+Counter({'a': 7, 'q': 3, 'r': 2, 'c': 1, 'd': 1, 'z': 1, 'b': -3}) -3 []
+Counter({'q': 3, 'r': 2, 'c': 1, 'd': 1, 'z': 1, 'b': -3})
+Counter({'a': 4, 'b': 3, 'c': 1}) Counter({'a': 2}) Counter({'a': 1, 'b': 1}) Counter({'a': 3, 'b': 2, 'c': 1}) False True Counter({'a': 3, 'b': 1})
+Counter
+Counter({'a': 4, 'b': 3, 'c': 1})
+Counter({'z': 9, 'a': 4, 'b': 3, 'c': 1}) Counter() False Counter({1: 2, 2: 1}) True
+True <class 'collections.Counter'> <class 'collections.Counter'>
+TypeError 'int' object is not iterable
+TypeError unhashable type: 'list'
+TypeError unsupported operand type(s) for +: 'Counter' and 'int'
+Counter({'a': 2.5})
+defaultdict(<class 'list'>, {'a': [1, 2], 'b': []}) [1, 2] {'a': [1, 2], 'b': []} 2 None False <class 'list'> [('a', [1, 2]), ('b', [])]
+defaultdict(<class 'int'>, {'y': 2, 'z': 5}) True defaultdict(<class 'int'>, {'x': 1, 'y': 2, 'z': 5}) defaultdict 1
+3 defaultdict(<class 'int'>, {'y': 2, 'z': 5, 'k': 3})
+TypeError first argument must be callable or None
+KeyError 'a'
+KeyError 1
+defaultdict(<class 'int'>, {2: 1}) {1: {2: 1}}
+defaultdict(<class 'int'>, {'a': 1, 'b': 2}) defaultdict
+defaultdict(<class 'dict'>, {})
+TypeError unhashable type: 'list'
+OrderedDict({'b': 2, 'c': 3, 'a': 1}) ['b', 'c', 'a']
+OrderedDict({'b': 2}) ('a', 1) ('c', 3) OrderedDict({'b': 2})
+False
+True OrderedDict() True
+False
+OrderedDict({'a': 1, 'b': 2})
+KeyError 'zz'
+KeyError 'dictionary is empty'
+deque([1, 2, 3]) 4 0 deque([1, 2, 3]) 3 1 3 True [1, 2, 3] [3, 2, 1]
+False
+deque([9, 8, 1, 2, 3, 4, 5])
+deque([4, 5, 9, 8, 1, 2, 3])
+deque([8, 1, 2, 3, 4, 5, 9])
+deque([9, 8, 1, 2, 3, 4, 5])
+deque([5, 4, 3, 2, 1, 8, 9]) 1 1
+deque(['y', 3, 2, 1, 8, 9]) True None
+deque([7, 8, 9], maxlen=3) 3
+deque([2, 8, 9], maxlen=3) deque([1, 2]) deque([1, 2, 1, 2]) True False
+deque([], maxlen=0) deque([2, 8, 9], maxlen=3)
+deque([8, 9, 5], maxlen=3)
+IndexError pop from an empty deque
+IndexError pop from an empty deque
+IndexError deque index out of range
+ValueError 5 is not in deque
+TypeError 'int' object is not iterable
+ValueError maxlen must be non-negative
+IndexError deque already at its maximum size
+ValueError 4 is not in deque
+RuntimeError deque mutated during iteration
+deque([[...]])
+deque([])
+deque([1, [2]]) <class 'collections.deque'>
+P(x=1, y=2) 1 2 1 2 2 (1, 2) [1, 2] True True False
+True True True (1, 2, 3) (3, 1, 2) (1, 2, 1, 2) True ('x', 'y') {'x': 1, 'y': 2}
+P(x=9, y=2) P(x=5, y=6) True
+1 2 1 3 True 1-2
+1 2 [P(x=1, y=5), P(x=2, y=1)] P(x=3, y=0) 1
+1 <class '__main__.P'> P P (1,) [1, 2] True
+TypeError P.__new__() missing 1 required positional argument: 'y'
+TypeError P.__new__() missing 2 required positional arguments: 'x' and 'y'
+TypeError P.__new__() takes 3 positional arguments but 4 were given
+TypeError P.__new__() got multiple values for argument 'x'
+TypeError P.__new__() got an unexpected keyword argument 'z'
+TypeError Expected 2 arguments, got 1
+ValueError Got unexpected field names: ['q']
+AttributeError can't set attribute
+ValueError Encountered duplicate field name: 'a'
+ValueError Type names and field names cannot be a keyword: 'class'
+ValueError Field names cannot start with an underscore: '_a'
+ValueError Type names and field names must be valid identifiers: 'a-b'
+ValueError Type names and field names must be valid identifiers: '1P'
+TypeError unhashable type: 'list'
+Q(a=1, b=5, c=6) Q(a=1, b=2, c=6) Q(a=1, b=5, c=3) {'b': 5, 'c': 6}
+('a', '_1', '_2', '_3') E() Q(a, b, c)
+V(x=3, y=4) 5.0 V(x=6, y=8) 7 V(x=0, y=0) V(x=1, y=4) V
+True True V(x=4, y=6)
+W(x=1, y=10) W(x=1, y=3) W(x=1, y=2)
+ChainMap({'a': 1}, {'a': 2, 'b': 3}) 1 3 {'a': 1, 'b': 3} 2 ['a', 'b'] True 0
+ChainMap({'a': 0}, {'a': 1}, {'a': 2, 'b': 3}) ChainMap({'a': 2, 'b': 3}) [{'a': 1}, {'a': 2, 'b': 3}]
+ChainMap({'a': 1, 'c': 5}, {'a': 2, 'b': 3}) [('a', 1), ('b', 3), ('c', 5)]
+KeyError 'zz'
+KeyError "Key not found in the first mapping: 'b'"
+5 ChainMap({}, {'a': 1}, {'a': 2, 'b': 3}) True

@@ -168,7 +168,19 @@ func MakeFloat(a Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for float: '%s'", a.Type().Name)
+	switch t := a.(type) {
+	case Bool:
+		return MakeFloat(boolInt(t))
+	case *Type:
+		if t.IsInstance() && t.ObjectType.Lookup("__index__") != nil {
+			n, err := Index(a)
+			if err != nil {
+				return nil, err
+			}
+			return MakeFloat(n)
+		}
+	}
+	return nil, ExceptionNewf(TypeError, "float() argument must be a string or a real number, not '%s'", a.Type().Name)
 }
 
 // Add two python objects together returning an Object
@@ -888,7 +900,7 @@ func Gt(a Object, b Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for >: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, ExceptionNewf(TypeError, "'>' not supported between instances of '%s' and '%s'", a.Type().Name, b.Type().Name)
 }
 
 // Ge two python objects returning a boolean result
@@ -925,7 +937,7 @@ func Ge(a Object, b Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for >=: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, ExceptionNewf(TypeError, "'>=' not supported between instances of '%s' and '%s'", a.Type().Name, b.Type().Name)
 }
 
 // Lt two python objects returning a boolean result
@@ -962,7 +974,7 @@ func Lt(a Object, b Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for <: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, ExceptionNewf(TypeError, "'<' not supported between instances of '%s' and '%s'", a.Type().Name, b.Type().Name)
 }
 
 // Le two python objects returning a boolean result
@@ -999,7 +1011,7 @@ func Le(a Object, b Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for <=: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, ExceptionNewf(TypeError, "'<=' not supported between instances of '%s' and '%s'", a.Type().Name, b.Type().Name)
 }
 
 // Eq two python objects returning a boolean result

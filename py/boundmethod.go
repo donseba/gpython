@@ -14,7 +14,7 @@ type BoundMethod struct {
 	Method Object
 }
 
-var BoundMethodType = NewType("boundmethod", "boundmethod object")
+var BoundMethodType = NewType("method", "method object")
 
 // Type of this object
 func (o *BoundMethod) Type() *Type {

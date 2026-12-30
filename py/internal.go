@@ -34,27 +34,11 @@ func MakeBool(a Object) (Object, error) {
 		return a, nil
 	}
 
-	if A, ok := a.(I__bool__); ok {
-		res, err := A.M__bool__()
-		if err != nil {
-			return nil, err
-		}
-		if res != NotImplemented {
-			return res, nil
-		}
+	res, err := ObjectIsTrue(a)
+	if err != nil {
+		return nil, err
 	}
-
-	if B, ok := a.(I__len__); ok {
-		res, err := B.M__len__()
-		if err != nil {
-			return nil, err
-		}
-		if res != NotImplemented {
-			return MakeBool(res)
-		}
-	}
-
-	return True, nil
+	return NewBool(res), nil
 }
 
 // Turns a into a go int if possible
@@ -250,13 +234,46 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 
 	// The attributes of a class, which can come from its base classes
 	if class, ok := self.(*Type); ok && !class.IsInstance() {
+		switch key {
+		case "__name__":
+			return String(class.Name), nil
+		case "__qualname__":
+			if class.Qualname == "" {
+				return String(class.Name), nil
+			}
+			return String(class.Qualname), nil
+		case "__mro__":
+			if class == BoolType {
+				return Tuple{BoolType, IntType, ObjectType}, nil // in Go it is another type
+			}
+			mro := class.Mro.Copy()
+			if len(mro) == 0 {
+				mro = Tuple{class}
+			}
+			if mro[len(mro)-1] != Object(ObjectType) {
+				mro = append(mro, ObjectType)
+			}
+			return mro, nil
+		case "__bases__":
+			switch {
+			case class == BoolType:
+				return Tuple{IntType}, nil // in Go it is another type
+			case len(class.Bases) > 0:
+				return class.Bases.Copy(), nil
+			case class.Base != nil:
+				return Tuple{class.Base}, nil
+			case class != ObjectType:
+				return Tuple{ObjectType}, nil
+			}
+			return Tuple{}, nil
+		}
 		res = class.Lookup(key)
 		meta := class.Type().NativeGetAttrOrNil(key)
 		if res != nil && (meta == nil || !isDataDescriptor(meta)) {
 			return readAttr(res, None, class)
 		}
-		if key == "__name__" && meta == nil {
-			return String(class.Name), nil
+		if key == "__module__" && meta == nil {
+			return String("builtins"), nil
 		}
 	}
 	if key == "__class__" {
@@ -335,6 +352,60 @@ func SetAttrString(self Object, key string, value Object) (Object, error) {
 		return nil, ExceptionNewf(TypeError, "can't set attributes of built-in/extension type '%s'", t.Name)
 	}
 
+	if class, ok := self.(*Type); ok && !class.IsInstance() && (key == "__name__" || key == "__qualname__") {
+		name, ok := value.(String)
+		if !ok {
+			return nil, ExceptionNewf(TypeError, "can only assign string to %s.%s, not '%s'", class.Name, key, value.Type().Name)
+		}
+		if key == "__name__" {
+			class.Name = string(name)
+		} else {
+			class.Qualname = string(name)
+		}
+		return None, nil
+	}
+
+	// The __setattr__ of a script goes before everything else
+	if class := classOf(self); class != nil {
+		if fn := class.Lookup("__setattr__"); fn != nil && fn != Object(objectSetAttr) {
+			res, _, err := TypeCall2(self, "__setattr__", String(key), value)
+			return res, err
+		}
+	}
+	return setAttr(self, key, value)
+}
+
+// objectSetAttr and objectDelAttr are object.__setattr__ and object.__delattr__.
+var (
+	objectSetAttr = MustNewMethod("__setattr__", func(self Object, args Tuple) (Object, error) {
+		if err := checkArgs("__setattr__", args, 2, 2); err != nil {
+			return nil, err
+		}
+		key, err := AttributeName(args[0])
+		if err != nil {
+			return nil, err
+		}
+		if class, ok := self.(*Type); ok && class.isBuiltin() {
+			return nil, ExceptionNewf(TypeError, "can't set attributes of built-in/extension type '%s'", class.Name)
+		}
+		return setAttr(self, key, args[1])
+	}, 0, "Implement setattr(self, name, value).")
+	objectDelAttr = MustNewMethod("__delattr__", func(self Object, args Tuple) (Object, error) {
+		if err := checkArgs("__delattr__", args, 1, 1); err != nil {
+			return nil, err
+		}
+		key, err := AttributeName(args[0])
+		if err != nil {
+			return nil, err
+		}
+		if class, ok := self.(*Type); ok && class.isBuiltin() {
+			return nil, ExceptionNewf(TypeError, "can't set attributes of built-in/extension type '%s'", class.Name)
+		}
+		return None, deleteAttr(self, key)
+	}, 0, "Implement delattr(self, name).")
+)
+
+func setAttr(self Object, key string, value Object) (Object, error) {
 	// First look in type's dictionary etc for a property that could
 	// be set - do this before looking in the instance dictionary
 	setter := self.Type().NativeGetAttrOrNil(key)
@@ -353,8 +424,6 @@ func SetAttrString(self Object, key string, value Object) (Object, error) {
 	// If we have __setattr__ then use that
 	if I, ok := self.(I__setattr__); ok {
 		return I.M__setattr__(key, value)
-	} else if res, ok, err := TypeCall2(self, "__setattr__", String(key), value); ok {
-		return res, err
 	}
 
 	// Otherwise set the attribute in the instance dictionary if
@@ -387,6 +456,17 @@ func DeleteAttrString(self Object, key string) error {
 		return ExceptionNewf(TypeError, "can't set attributes of built-in/extension type '%s'", t.Name)
 	}
 
+	// The __delattr__ of a script goes before everything else
+	if class := classOf(self); class != nil {
+		if fn := class.Lookup("__delattr__"); fn != nil && fn != Object(objectDelAttr) {
+			_, _, err := TypeCall1(self, "__delattr__", String(key))
+			return err
+		}
+	}
+	return deleteAttr(self, key)
+}
+
+func deleteAttr(self Object, key string) error {
 	// First look in type's dictionary etc for a property that could
 	// be set - do this before looking in the instance dictionary
 	deleter := self.Type().NativeGetAttrOrNil(key)
@@ -406,8 +486,6 @@ func DeleteAttrString(self Object, key string) error {
 	// If we have __delattr__ then use that
 	if I, ok := self.(I__delattr__); ok {
 		_, err := I.M__delattr__(key)
-		return err
-	} else if _, ok, err := TypeCall1(self, "__delattr__", String(key)); ok {
 		return err
 	}
 
@@ -517,4 +595,13 @@ func Iter(self Object) (res Object, err error) {
 		return NewIterator(self), nil
 	}
 	return nil, ExceptionNewf(TypeError, "'%s' object is not iterable", self.Type().Name)
+}
+
+// Callable returns whether the object can be called.
+func Callable(value Object) bool {
+	if t, ok := value.(*Type); ok && t.IsInstance() {
+		return t.ObjectType.Lookup("__call__") != nil // an instance of a class
+	}
+	_, ok := value.(I__call__)
+	return ok
 }

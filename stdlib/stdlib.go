@@ -22,10 +22,16 @@ import (
 	_ "github.com/donseba/gpython/stdlib/array"
 	_ "github.com/donseba/gpython/stdlib/binascii"
 	_ "github.com/donseba/gpython/stdlib/builtin"
+	_ "github.com/donseba/gpython/stdlib/collections"
+	_ "github.com/donseba/gpython/stdlib/datetime"
+	_ "github.com/donseba/gpython/stdlib/functools"
 	_ "github.com/donseba/gpython/stdlib/glob"
+	_ "github.com/donseba/gpython/stdlib/itertools"
+	_ "github.com/donseba/gpython/stdlib/json"
 	_ "github.com/donseba/gpython/stdlib/math"
 	_ "github.com/donseba/gpython/stdlib/os"
 	_ "github.com/donseba/gpython/stdlib/random"
+	_ "github.com/donseba/gpython/stdlib/re"
 	_ "github.com/donseba/gpython/stdlib/string"
 	_ "github.com/donseba/gpython/stdlib/sys"
 	_ "github.com/donseba/gpython/stdlib/tempfile"
@@ -45,6 +51,7 @@ type context struct {
 	closeOnce sync.Once
 	closing   bool
 	closed    bool
+	loading   int // registered modules whose code runs, which can use each other
 	running   sync.WaitGroup
 	done      chan struct{}
 }
@@ -108,7 +115,7 @@ func (ctx *context) Limits() *py.Limits {
 
 // CheckImport implements py.ImportChecker
 func (ctx *context) CheckImport(name string) error {
-	if !ctx.opts.Restricted {
+	if !ctx.opts.Restricted || ctx.loading > 0 {
 		return nil
 	}
 	for _, module := range ctx.opts.Modules {
@@ -138,6 +145,10 @@ func (ctx *context) ModuleInit(impl *py.ModuleImpl) (*py.Module, error) {
 	}
 
 	if code != nil {
+		if py.GetModuleImpl(impl.Info.Name) == impl {
+			ctx.loading++
+			defer func() { ctx.loading-- }()
+		}
 		_, err = ctx.RunCode(code, module.Globals, module.Globals, nil)
 		if err != nil {
 			return nil, err

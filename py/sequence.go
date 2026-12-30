@@ -55,7 +55,7 @@ func SequenceSet(v Object) (*Set, error) {
 	default:
 		s := NewSet()
 		var failure error
-		err := Iterate(v, func(item Object) bool {
+		err := iterate(v, entrySize, func(item Object) bool {
 			failure = s.Add(item)
 			return failure != nil
 		})
@@ -87,6 +87,12 @@ func Next(self Object) (obj Object, err error) {
 // calling the function passed in on each object.  The iteration is
 // finished if the function returns true
 func Iterate(obj Object, fn func(Object) bool) error {
+	return iterate(obj, objectSize, fn)
+}
+
+// iterate is Iterate for code that keeps size bytes of every item. These are counted
+// when the iterator runs code of a script, which can go on without end.
+func iterate(obj Object, size int64, fn func(Object) bool) error {
 	// Some easy cases
 	switch x := obj.(type) {
 	case Tuple:
@@ -118,9 +124,17 @@ func Iterate(obj Object, fn func(Object) bool) error {
 		if err != nil {
 			return err
 		}
+		limits, counted := iteratorLimits(iterator)
+		count := 0
 		for {
+			count++
+			if count%checkEvery == 0 {
+				if err := limits.Alloc((size - counted) * checkEvery); err != nil {
+					return err
+				}
+			}
 			item, err := Next(iterator)
-			if err == StopIteration {
+			if err != nil && IsException(StopIteration, err) {
 				break
 			}
 			if err != nil {
@@ -130,8 +144,48 @@ func Iterate(obj Object, fn func(Object) bool) error {
 				break
 			}
 		}
+		// The rest, which the iterator has not counted either
+		return limits.Alloc(size * int64(count%checkEvery))
 	}
 	return nil
+}
+
+// iteratorLimits returns the limits of the script that an iterator belongs to, and
+// how many bytes of every item it counts by itself.
+func iteratorLimits(iterator Object) (*Limits, int64) {
+	switch it := iterator.(type) {
+	case *Generator:
+		if it.Frame != nil {
+			return ContextLimits(it.Frame.Context), 0
+		}
+	case *RangeIterator:
+		return it.limits, objectSize
+	case *Map:
+		return it.limits, objectSize
+	case *Filter:
+		return it.limits, objectSize
+	case *CallIterator:
+		return it.limits, objectSize
+	case *Range:
+		return it.limits, objectSize
+	case *Enumerate:
+		return iteratorLimits(it.Iterable)
+	case *EnumerateIterator:
+		return iteratorLimits(it.Iterable)
+	case *Zip:
+		for _, inner := range it.itTuple {
+			if limits, counted := iteratorLimits(inner); limits != nil {
+				return limits, counted
+			}
+		}
+	case *Type:
+		if it.IsInstance() {
+			if next, ok := it.Type().Lookup("__next__").(*Function); ok {
+				return ContextLimits(next.Context), 0
+			}
+		}
+	}
+	return nil, 0
 }
 
 // Call send for the python object

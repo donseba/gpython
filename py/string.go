@@ -522,6 +522,9 @@ Changed in version 3.1: %f conversions for numbers whose absolute
 value is over 1e50 are no longer replaced by %g conversions.
 */
 func (a String) M__mod__(other Object) (Object, error) {
+	if items, ok := TupleItems(other); ok {
+		other = items
+	}
 	return formatPercent(string(a), other)
 }
 
@@ -831,7 +834,7 @@ func (s String) Join(args Tuple) (Object, error) {
 		parts = append(parts, string(str))
 		item, err = Next(iterable)
 	}
-	if err != StopIteration {
+	if !IsException(StopIteration, err) {
 		return nil, err
 	}
 	return String(strings.Join(parts, string(s))), nil

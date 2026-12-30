@@ -234,7 +234,7 @@ func {{.Title}}(a Object, b Object) (Object, error) {
 	return NewBool(isSame(a, b) != bool({{ .FailReturn }})), nil
 }
 {{ else }}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for {{.Operator}}: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, ExceptionNewf(TypeError, "'{{.Operator}}' not supported between instances of '%s' and '%s'", a.Type().Name, b.Type().Name)
 }
 {{ end }}
 {{ end }}

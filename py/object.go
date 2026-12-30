@@ -42,6 +42,9 @@ func ObjectIsTrue(o Object) (cmp bool, err error) {
 	case *Type:
 		var ok bool
 		if res, ok, err = TypeCall0(o, "__bool__"); ok {
+			if _, isBool := res.(Bool); err == nil && !isBool {
+				err = ExceptionNewf(TypeError, "__bool__ should return bool, returned %s", res.Type().Name)
+			}
 			break
 		}
 		if res, ok, err = TypeCall0(o, "__len__"); ok {

@@ -436,7 +436,7 @@ func builtin___build_class__(self py.Object, args py.Tuple, kwargs py.StringDict
 	if !ok {
 		return nil, py.ExceptionNewf(py.TypeError, "__build_class__: name is not a string")
 	}
-	bases := args[2:]
+	bases := args[2:].Copy() // args is a part of the stack of the vm
 
 	if kwargs != nil {
 		mkw = kwargs.Copy()      // Don't modify kwds passed in!
@@ -885,6 +885,12 @@ func builtin_divmod(self py.Object, args py.Tuple) (py.Object, error) {
 	if err != nil {
 		return nil, err
 	}
+	if res, ok, err := py.TypeCall1(x, "__divmod__", y); ok && (err != nil || res != py.NotImplemented) {
+		return res, err
+	}
+	if res, ok, err := py.TypeCall1(y, "__rdivmod__", x); ok && (err != nil || res != py.NotImplemented) {
+		return res, err
+	}
 	q, r, err := py.DivMod(x, y)
 	if err != nil {
 		return nil, err
@@ -983,6 +989,10 @@ func isinstance(obj py.Object, classOrTuple py.Object) (py.Bool, error) {
 	class, ok := classOrTuple.(*py.Type)
 	if !ok || class.IsInstance() {
 		return false, py.ExceptionNewf(py.TypeError, "isinstance() arg 2 must be a type or tuple of types")
+	}
+	if class == py.TupleType {
+		_, ok := py.TupleItems(obj)
+		return py.Bool(ok), nil
 	}
 	return py.Bool(issubclass(obj.Type(), class)), nil
 }
@@ -1148,12 +1158,7 @@ func min_max(self py.Object, args py.Tuple, kwargs py.StringDict, name string) (
 }
 
 func builtin_callable(self py.Object, value py.Object) (py.Object, error) {
-	if t, ok := value.(*py.Type); ok && t.IsInstance() {
-		// An instance of a class
-		return py.NewBool(t.ObjectType.Lookup("__call__") != nil), nil
-	}
-	_, ok := value.(py.I__call__)
-	return py.NewBool(ok), nil
+	return py.NewBool(py.Callable(value)), nil
 }
 
 func builtin_format(self py.Object, args py.Tuple) (py.Object, error) {

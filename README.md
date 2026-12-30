@@ -74,7 +74,7 @@ pyCtx := py.NewContext(py.ContextOpts{
 	MaxAlloc:   64 << 20,                   // bytes
 	MaxDepth:   200,                        // nested calls, 1000 when it is 0
 	Restricted: true,                       // no files, no input(), and only these modules
-	Modules:    []string{"math", "random"},
+	Modules:    []string{"math", "random", "json", "re"},
 	Stdout:     &out,
 })
 defer pyCtx.Close()
@@ -101,8 +101,25 @@ When a limit is reached, `err` is the error of the Go context or a
     `3 ** 10**9`, can not be stopped, so it is refused when memory is limited.
   * Limit the length of the source you give to `py.Compile`, which is not stopped or
     counted. `eval`, `exec` and `compile` in a script are counted.
+  * A regular expression that needs a lot of time is stopped too.
   * A Go function that is given to a script has to watch the Go context itself.
   * Use a `py.Context` from one goroutine at a time.
+
+## Modules
+
+These work without access to files, so they can be used in `Modules`:
+
+  * `math` and `random`
+  * `json`: `dumps`, `loads`, `dump`, `load`, `JSONEncoder` and `JSONDecoder`
+  * `re`, with its own matcher: lookaheads, lookbehinds, backreferences and named groups
+  * `datetime`: `date`, `time`, `datetime`, `timedelta`, `timezone` and `tzinfo`, with
+    `strftime`, `strptime` and `fromisoformat`
+  * `collections`: `namedtuple`, `deque`, `Counter`, `defaultdict`, `OrderedDict` and `ChainMap`
+  * `itertools`
+  * `functools`, such as `lru_cache`, `partial`, `reduce` and `wraps`
+  * `string`, `array` and `binascii`
+
+There is also `sys`, `os`, `time`, `glob`, `tempfile` and `marshal`.
 
 ## Differences with CPython
 
@@ -119,6 +136,12 @@ Not supported:
   * generators that are not finished are not closed by themselves, so their `finally`
     only runs after `close()`
   * reading an int of more than 262144 digits, `int()` gives a `ValueError`
+  * patterns of `bytes` in `re`, `\N{...}`, and flags that print as `re.IGNORECASE`: they
+    are numbers here
+  * a `namedtuple` is an instance of a class, not a real tuple. It works as one, also for
+    `isinstance`, as a key and in `%`
+  * classes that extend `deque`, `Counter`, `defaultdict` or `OrderedDict`
+  * `UserDict`, `UserList`, `singledispatchmethod` and `RegexFlag`
   * the same random numbers as CPython after `random.seed()`
 
 ## Getting Started
