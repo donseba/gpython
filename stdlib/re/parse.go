@@ -65,7 +65,6 @@ type node struct {
 	assert   assertKind
 	fold     bool // for a backref
 	ascii    bool
-	hasElse  bool
 }
 
 type assertKind uint8
