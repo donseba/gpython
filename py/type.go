@@ -15,6 +15,7 @@ package py
 import (
 	"fmt"
 	"log"
+	"sync/atomic"
 )
 
 // Type flags (tp_flags)
@@ -98,6 +99,9 @@ type Type struct {
 	Init     InitFunc
 	Flags    uint // Flags to define presence of optional/expanded features
 	Qualname string
+
+	hooks        hooks  // of a class of a script
+	hooksVersion uint64 // the hooksVersion for which hooks is right
 
 	/*
 	   Py_ssize_t tp_basicsize, tp_itemsize; // For allocation
@@ -520,9 +524,11 @@ func (t *Type) Lookup(name string) Object {
 // as we are ignoring getattribute etc
 // See _PyObject_GenericGetAttrWithDict in object.c
 func (t *Type) NativeGetAttrOrNil(name string) Object {
-	// Look in type Dict
-	if res, ok := t.Dict[name]; ok {
-		return res
+	// Look in type Dict, unless that is the first place where Lookup looks
+	if len(t.Mro) == 0 || t.Mro[0] != Object(t) {
+		if res, ok := t.Dict[name]; ok {
+			return res
+		}
 	}
 	// Now look through base classes etc
 	return t.Lookup(name)
@@ -564,12 +570,74 @@ func (t *Type) CallMethod(name string, args Tuple, kwargs StringDict) (Object, b
 	if fn == nil {
 		return nil, false, nil
 	}
+	return callSpecial(fn, args, kwargs)
+}
+
+// callSpecial calls a special method that is found in a type.
+func callSpecial(fn Object, args Tuple, kwargs StringDict) (Object, bool, error) {
 	if m, ok := fn.(*Method); ok && m.self == nil && len(args) > 0 {
 		res, err := m.CallWithKeywords(args[0], args[1:], kwargs)
 		return res, true, err
 	}
 	res, err := Call(fn, args, kwargs)
 	return res, true, err
+}
+
+// hooks are the special methods that change how all attributes of an object work.
+type hooks struct {
+	getAttribute bool // __getattribute__
+	setAttr      bool // __setattr__, other than the one of object
+}
+
+// hooksVersion changes when a script adds a hook to a class, or removes one, after the
+// class is made. That is rare, so what is known about the hooks can be kept.
+var hooksVersion atomic.Uint64
+
+func init() { hooksVersion.Store(1) }
+
+// hookChanged is called for every change of an attribute of a class.
+func hookChanged(self Object, key string) {
+	if key == "__getattribute__" || key == "__setattr__" {
+		if class, ok := self.(*Type); ok && !class.IsInstance() {
+			hooksVersion.Add(1)
+		}
+	}
+}
+
+// findHooks returns the hooks in the class of an object.
+func findHooks(self Object) hooks {
+	object, ok := self.(*Type)
+	if !ok {
+		if class := classOf(self); class != nil {
+			fn := class.Lookup("__setattr__")
+			return hooks{setAttr: fn != nil && fn != Object(objectSetAttr)}
+		}
+		return hooks{}
+	}
+	t := object.Type()
+	version := hooksVersion.Load()
+	kept := t.Flags&TPFLAGS_HEAPTYPE != 0 // other types are shared by goroutines
+	if kept && t.hooksVersion == version {
+		return t.hooks
+	}
+	fn := t.Lookup("__setattr__")
+	found := hooks{
+		getAttribute: t.NativeGetAttrOrNil("__getattribute__") != nil,
+		setAttr:      object.IsInstance() && fn != nil && fn != Object(objectSetAttr),
+	}
+	if kept {
+		t.hooks, t.hooksVersion = found, version
+	}
+	return found
+}
+
+// special looks for a special method of the class of an object, and returns nil when
+// there is none. It does not need the arguments, so these are only made for a call.
+func special(self Object, name string) Object {
+	if t, ok := self.(*Type); ok {
+		return t.Type().NativeGetAttrOrNil(name)
+	}
+	return nil
 }
 
 // Calls a type method on obj
@@ -589,17 +657,26 @@ func TypeCall(self Object, name string, args Tuple, kwargs StringDict) (Object, 
 
 // Calls TypeCall with 0 arguments
 func TypeCall0(self Object, name string) (Object, bool, error) {
-	return TypeCall(self, name, Tuple{self}, nil)
+	if fn := special(self, name); fn != nil {
+		return callSpecial(fn, Tuple{self}, nil)
+	}
+	return nil, false, nil
 }
 
 // Calls TypeCall with 1 argument
 func TypeCall1(self Object, name string, arg Object) (Object, bool, error) {
-	return TypeCall(self, name, Tuple{self, arg}, nil)
+	if fn := special(self, name); fn != nil {
+		return callSpecial(fn, Tuple{self, arg}, nil)
+	}
+	return nil, false, nil
 }
 
 // Calls TypeCall with 2 arguments
 func TypeCall2(self Object, name string, arg1, arg2 Object) (Object, bool, error) {
-	return TypeCall(self, name, Tuple{self, arg1, arg2}, nil)
+	if fn := special(self, name); fn != nil {
+		return callSpecial(fn, Tuple{self, arg1, arg2}, nil)
+	}
+	return nil, false, nil
 }
 
 // Internal routines to do a method lookup in the type

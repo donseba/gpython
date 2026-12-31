@@ -86,6 +86,7 @@ func (vm *Vm) EXTEND_REVERSED(items py.Tuple) {
 
 // Adds a traceback to the exc passed in for the current vm state
 func (vm *Vm) AddTraceback(exc *py.ExceptionInfo) {
+	vm.frame.Kept = true
 	exc.Traceback = &py.Traceback{
 		Next:   exc.Traceback,
 		Frame:  vm.frame,
@@ -1837,6 +1838,28 @@ func (vm *Vm) Call(argc int32, starArgs py.Object, starKwargs py.Object) error {
 		}
 	}
 
+	// Functions of the script are called here. Their code counts what it does.
+	function, isFunction := fn.(*py.Function)
+	if method, ok := fn.(*py.BoundMethod); ok {
+		if function, isFunction = method.Method.(*py.Function); isFunction {
+			if starArgs != nil {
+				args = append(py.Tuple{method.Self}, args...)
+			} else {
+				// The place of the function on the stack is free, so that is for self
+				vm.frame.Stack[:p+1][p] = method.Self
+				args = py.Tuple(vm.frame.Stack[p : p+1+nargs])
+			}
+		}
+	}
+	if isFunction {
+		obj, err := EvalCode(function.Context, function.Code, function.Globals, function.Code.NewLocals(), args, kwargs, function.Defaults, function.KwDefaults, function.Closure)
+		if err != nil {
+			return err
+		}
+		vm.PUSH(obj)
+		return nil
+	}
+
 	// log.Printf("%s(args=%#v, kwargs=%#v)", EvalGetFuncName(fn), args, kwargs)
 	// Call the function pushing the return on the stack
 	if err := vm.limits.Call(fn, args, kwargs); err != nil {
@@ -1847,6 +1870,9 @@ func (vm *Vm) Call(argc int32, starArgs py.Object, starKwargs py.Object) error {
 		return err
 	}
 	if err := vm.limits.Result(fn, args, obj); err != nil {
+		return err
+	}
+	if err := vm.limits.Check(); err != nil {
 		return err
 	}
 	vm.limits.Watch(obj)
@@ -1896,8 +1922,17 @@ func RunFrame(frame *py.Frame) (res py.Object, err error) {
 	if err := limits.Enter(); err != nil {
 		return nil, err
 	}
+	// The state is part of the frame, so a call does not have to make it.
+	vm, ok := frame.VM.(*Vm)
+	if !ok {
+		vm = new(Vm)
+		frame.VM = vm
+	}
 	defer func() {
 		limits.Leave()
+		if !frame.Yielded {
+			*vm = Vm{}
+		}
 		// A bug in the interpreter must not end the program that runs the script.
 		if r := recover(); r != nil {
 			frame.Yielded = false
@@ -1912,13 +1947,16 @@ func RunFrame(frame *py.Frame) (res py.Object, err error) {
 		}
 	}()
 
-	var vm = Vm{
-		frame:   frame,
-		context: frame.Context,
-		limits:  limits,
-		exc:     frame.Handling,
+	if vm.frame != nil {
+		*vm = Vm{} // of a generator
 	}
-	frame.Handling = py.ExceptionInfo{}
+	vm.frame = frame
+	vm.context = frame.Context
+	vm.limits = limits
+	if frame.Handling.IsSet() {
+		vm.exc = frame.Handling
+		frame.Handling = py.ExceptionInfo{}
+	}
 
 	// FIXME need to do this to save the old exeption when we
 	// yield from a generator.  Should save it in the Frame though
@@ -1938,6 +1976,9 @@ func RunFrame(frame *py.Frame) (res py.Object, err error) {
 	//         save_exc_state(tstate, f);
 	// }
 
+	if err := limits.Check(); err != nil {
+		return nil, err
+	}
 	if int(frame.Lasti) >= len(frame.Code.Code) {
 		return nil, py.ExceptionNewf(py.SystemError, "vm: instruction out of range - code most likely finished already")
 	}
@@ -1946,8 +1987,16 @@ func RunFrame(frame *py.Frame) (res py.Object, err error) {
 	var arg int32
 	opcodes := frame.Code.Code
 	for vm.why == whyNot {
-		if err := limits.Check(); err != nil {
+		if err := limits.Step(); err != nil {
 			return nil, err
+		}
+		if !vm.extended && frame.Thrown == nil && !debugging {
+			opcode, arg, err = vm.runFast()
+			if err != nil {
+				return nil, err
+			}
+			err = jumpTable[opcode](vm, arg)
+			goto done
 		}
 		if debugging {
 			debugf("* %4d:", frame.Lasti)
@@ -1975,10 +2024,11 @@ func RunFrame(frame *py.Frame) (res py.Object, err error) {
 			}
 		}
 		vm.extended = false
-		err = jumpTable[opcode](&vm, arg)
+		err = jumpTable[opcode](vm, arg)
 		if frame.Thrown != nil {
 			err, frame.Thrown = frame.Thrown, nil
 		}
+	done:
 		if err != nil {
 			// FIXME shouldn't be doing this - just use err?
 			if errExcInfo, ok := err.(py.ExceptionInfo); ok {
@@ -2284,23 +2334,25 @@ func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args [
 			u[i-n] = args[i]
 		}
 	}
-	for keyword, value := range kws {
-		j := 0
-		for ; j < total_args; j++ {
-			if co.Varnames[j] == keyword {
-				goto kw_found
+	if len(kws) > 0 {
+		for keyword, value := range kws {
+			j := 0
+			for ; j < total_args; j++ {
+				if co.Varnames[j] == keyword {
+					goto kw_found
+				}
 			}
+			if j >= total_args && kwdict == nil {
+				return nil, py.ExceptionNewf(py.TypeError, "%s() got an unexpected keyword argument '%s'", co.Name, keyword)
+			}
+			kwdict[keyword] = value
+			continue
+		kw_found:
+			if fastlocals[j] != nil {
+				return nil, py.ExceptionNewf(py.TypeError, "%s() got multiple values for argument '%s'", co.Name, keyword)
+			}
+			fastlocals[j] = value
 		}
-		if j >= total_args && kwdict == nil {
-			return nil, py.ExceptionNewf(py.TypeError, "%s() got an unexpected keyword argument '%s'", co.Name, keyword)
-		}
-		kwdict[keyword] = value
-		continue
-	kw_found:
-		if fastlocals[j] != nil {
-			return nil, py.ExceptionNewf(py.TypeError, "%s() got multiple values for argument '%s'", co.Name, keyword)
-		}
-		fastlocals[j] = value
 	}
 	if len(args) > int(co.Argcount) && co.Flags&py.CO_VARARGS == 0 {
 		return nil, tooManyPositional(co, len(args), len(defs), fastlocals)
@@ -2374,7 +2426,11 @@ func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args [
 		return py.NewGenerator(f), nil
 	}
 
-	return RunFrame(f)
+	retval, err = RunFrame(f)
+	if err == nil {
+		f.Release()
+	}
+	return retval, err
 }
 
 // Write the py global to avoid circular import

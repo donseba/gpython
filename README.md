@@ -53,10 +53,10 @@ gpython currently:
  - Runs Python 3 for the modules that are currently supported
  - Supports concurrent multi-interpreter ("multi-context") execution
 
-Speed hasn't been a goal of the conversions however it runs pystone at
-about 20% of the speed of CPython.  A [π computation test](https://github.com/donseba/gpython/tree/main/examples/pi_chudnovsky_bs.py) runs quicker under
-gpython as the Go long integer primitives are likely faster than the
-Python ones.
+Most scripts take about two to four times as long as with CPython. Modules that are
+written in Go, such as `json` and `re`, are about as fast. A [π computation test](https://github.com/donseba/gpython/tree/main/examples/pi_chudnovsky_bs.py)
+runs quicker under gpython, as the Go long integer primitives are likely faster than the
+Python ones. `go test -bench Scripts ./stdlib` measures the speed.
 
 @ncw started gpython in 2013 and work on is sporadic. If you or someone
 you know would be interested to take it futher, it would be much appreciated.

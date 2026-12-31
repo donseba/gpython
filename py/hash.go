@@ -131,7 +131,13 @@ func (h *hasher) enter() error {
 }
 
 // hashKey returns the key of a value, or a TypeError when it can not be hashed.
-func hashKey(v Object) (interface{}, error) { return new(hasher).key(v) }
+func hashKey(v Object) (interface{}, error) {
+	switch v.(type) {
+	case String, Int: // nearly all keys
+		return v, nil
+	}
+	return new(hasher).key(v)
+}
 
 func (h *hasher) key(v Object) (interface{}, error) {
 	if items, ok := TupleItems(v); ok {

@@ -38,7 +38,8 @@ type Limits struct {
 	ctx      context.Context
 	done     <-chan struct{}
 	deadline time.Time // zero when there is none
-	ticks    int
+	ticks    int       // instructions and other steps
+	looked   int       // ticks at the last look at the clock
 	maxDepth int
 	depth    int
 	maxAlloc int64
@@ -87,25 +88,55 @@ func (l *Limits) Err() error {
 	return l.err
 }
 
-// Check returns an error when the script has to stop. It is called for every instruction.
+// Check returns an error when the script has to stop.
 func (l *Limits) Check() error {
 	if l == nil {
 		return nil
 	}
-	if l.err != nil {
-		return l.err
-	}
-	if l.done == nil {
+	l.ticks++
+	return l.check()
+}
+
+// StepsPerCheck is the number of instructions between two checks.
+const StepsPerCheck = 64
+
+// Step is called for every instruction. It returns an error when the script has to stop,
+// and looks for that once in a while.
+func (l *Limits) Step() error {
+	if l == nil {
 		return nil
+	}
+	l.ticks++
+	if l.err == nil && l.ticks%StepsPerCheck != 0 {
+		return nil
+	}
+	return l.check()
+}
+
+// Steps counts a number of instructions at once, and returns an error when the script has
+// to stop.
+func (l *Limits) Steps(count int) error {
+	if l == nil {
+		return nil
+	}
+	l.ticks += count
+	return l.check()
+}
+
+func (l *Limits) check() error {
+	if l.err != nil || l.done == nil {
+		return l.err
 	}
 	select {
 	case <-l.done:
 		l.err = l.ctx.Err()
 	default:
 		// In WebAssembly timers do not fire while a script runs, so look at the clock as well.
-		l.ticks++
-		if l.ticks%checkEvery == 0 && !l.deadline.IsZero() && time.Now().After(l.deadline) {
-			l.err = context.DeadlineExceeded
+		if l.ticks-l.looked >= checkEvery && !l.deadline.IsZero() {
+			l.looked = l.ticks
+			if time.Now().After(l.deadline) {
+				l.err = context.DeadlineExceeded
+			}
 		}
 	}
 	return l.err
@@ -436,8 +467,11 @@ func (l *Limits) Call(fn Object, args Tuple, kwargs StringDict) error {
 
 // sizeArgument adds the argument for the size of the result when it is given by name.
 func sizeArgument(method string, args Tuple, kwargs StringDict) Tuple {
+	if len(kwargs) == 0 || len(args) > 0 {
+		return args
+	}
 	name := map[string]string{"expandtabs": "tabsize", "to_bytes": "length", "from_bytes": "bytes"}[method]
-	if name == "" || len(args) > 0 || kwargs[name] == nil {
+	if name == "" || kwargs[name] == nil {
 		return args
 	}
 	return Tuple{kwargs[name]}
@@ -654,8 +688,8 @@ func (l *Limits) Tick() error {
 	if l == nil {
 		return nil
 	}
-	l.ticks += checkEvery - 1 - l.ticks%checkEvery
-	return l.Check()
+	l.ticks += checkEvery
+	return l.check()
 }
 
 // NextItem is for Go code that goes through items. It checks once in a while
@@ -741,8 +775,7 @@ func (l *Limits) nextItem(count *int) error {
 	if *count%checkEvery != 0 {
 		return nil
 	}
-	l.ticks += checkEvery - 1 - l.ticks%checkEvery
-	if err := l.Check(); err != nil {
+	if err := l.Tick(); err != nil {
 		return err
 	}
 	return l.Alloc(checkEvery * objectSize)
