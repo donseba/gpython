@@ -435,8 +435,9 @@ func setAttr(self Object, key string, value Object) (Object, error) {
 		if dict == nil {
 			return nil, ExceptionNewf(SystemError, "nil Dict in %s", self.Type().Name)
 		}
+		before := dict[key]
 		dict[key] = value
-		hookChanged(self, key)
+		classChanged(self, key, before, value)
 		return None, nil
 	}
 
@@ -499,9 +500,9 @@ func deleteAttr(self Object, key string) error {
 		if dict == nil {
 			return ExceptionNewf(SystemError, "nil Dict in %s", self.Type().Name)
 		}
-		if _, ok := dict[key]; ok {
+		if before, ok := dict[key]; ok {
 			delete(dict, key)
-			hookChanged(self, key)
+			classChanged(self, key, before, nil)
 			return nil
 		}
 	}

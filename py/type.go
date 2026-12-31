@@ -15,7 +15,6 @@ package py
 import (
 	"fmt"
 	"log"
-	"sync/atomic"
 )
 
 // Type flags (tp_flags)
@@ -101,7 +100,8 @@ type Type struct {
 	Qualname string
 
 	hooks        hooks  // of a class of a script
-	hooksVersion uint64 // the hooksVersion for which hooks is right
+	hooksVersion uint64 // the classVersion for which hooks is right
+	id           uint32 // for the attrCache
 
 	/*
 	   Py_ssize_t tp_basicsize, tp_itemsize; // For allocation
@@ -589,21 +589,6 @@ type hooks struct {
 	setAttr      bool // __setattr__, other than the one of object
 }
 
-// hooksVersion changes when a script adds a hook to a class, or removes one, after the
-// class is made. That is rare, so what is known about the hooks can be kept.
-var hooksVersion atomic.Uint64
-
-func init() { hooksVersion.Store(1) }
-
-// hookChanged is called for every change of an attribute of a class.
-func hookChanged(self Object, key string) {
-	if key == "__getattribute__" || key == "__setattr__" {
-		if class, ok := self.(*Type); ok && !class.IsInstance() {
-			hooksVersion.Add(1)
-		}
-	}
-}
-
 // findHooks returns the hooks in the class of an object.
 func findHooks(self Object) hooks {
 	object, ok := self.(*Type)
@@ -615,7 +600,7 @@ func findHooks(self Object) hooks {
 		return hooks{}
 	}
 	t := object.Type()
-	version := hooksVersion.Load()
+	version := classVersion.Load()
 	kept := t.Flags&TPFLAGS_HEAPTYPE != 0 // other types are shared by goroutines
 	if kept && t.hooksVersion == version {
 		return t.hooks

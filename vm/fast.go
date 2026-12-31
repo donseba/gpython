@@ -102,6 +102,17 @@ loop:
 				break loop
 			}
 			stack = append(stack, value)
+		case LOAD_ATTR:
+			value, ok := vm.limits.InstanceAttr(stack[n-1], frame.Code.Names[arg])
+			if !ok {
+				break loop
+			}
+			stack[n-1] = value
+		case STORE_ATTR:
+			if !vm.limits.SetInstanceAttr(stack[n-1], frame.Code.Names[arg], stack[n-2]) {
+				break loop
+			}
+			stack = stack[:n-2]
 		case BINARY_SUBSCR:
 			list, ok := stack[n-2].(*py.List)
 			if !ok {

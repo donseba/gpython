@@ -45,6 +45,7 @@ type Limits struct {
 	maxAlloc int64
 	alloc    int64
 	err      error
+	attrs    *attrCache // what is known about the classes of the script
 }
 
 // MemoryLimitError is returned when a script has used more than ContextOpts.MaxAlloc.

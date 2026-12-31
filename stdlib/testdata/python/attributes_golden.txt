@@ -1,0 +1,63 @@
+nothing ['none', 'none', 'none'] ['none', 'none', 'none']
+nothing ['none', 'none', 'none'] ['none', 'none', 'none']
+method in A ['none', 'none', 'none'] ['A', 'A', 'A']
+method in A ['none', 'none', 'none'] ['A', 'A', 'A']
+method in B ['none', 'none', 'none'] ['A', 'B', 'B']
+method in B ['none', 'none', 'none'] ['A', 'B', 'B']
+other method in B ['none', 'none', 'none'] ['A', 'new B', 'new B']
+other method in B ['none', 'none', 'none'] ['A', 'new B', 'new B']
+TypeError
+static ['none', 'none', 'none'] ['A', 'static', 'static']
+static ['none', 'none', 'none'] ['A', 'static', 'static']
+class method ['none', 'none', 'none'] ['A', 'B', 'C']
+class method ['none', 'none', 'none'] ['A', 'B', 'C']
+property ['none', 'none', 'none'] ['A', 'property', 'property']
+property ['none', 'none', 'none'] ['A', 'property', 'property']
+without B ['none', 'none', 'none'] ['A', 'A', 'A']
+without B ['none', 'none', 'none'] ['A', 'A', 'A']
+without A ['none', 'none', 'none'] ['none', 'none', 'none']
+without A ['none', 'none', 'none'] ['none', 'none', 'none']
+class value [1, 1, 1] ['none', 'none', 'none']
+class value [1, 1, 1] ['none', 'none', 'none']
+class value + 1 [2, 2, 2] ['none', 'none', 'none']
+class value + 1 [2, 2, 2] ['none', 'none', 'none']
+own value [2, 'own', 2] ['none', 'none', 'none']
+own value [2, 'own', 2] ['none', 'none', 'none']
+property for x [2, 'own', 'from property'] ['none', 'none', 'none']
+property for x [2, 'own', 'from property'] ['none', 'none', 'none']
+AttributeError
+setter [2, 'own', 42] ['none', 'none', 'none']
+setter [2, 'own', 42] ['none', 'none', 'none']
+property removed [2, 'own', 2] ['none', 'none', 'none']
+property removed [2, 'own', 2] ['none', 'none', 'none']
+[('y', 42)] [('x', 'own')]
+own value removed [2, 2, 2] ['none', 'none', 'none']
+own value removed [2, 2, 2] ['none', 'none', 'none']
+in __dict__ [2, 'dict', 2] ['none', 'none', 'none']
+in __dict__ [2, 'dict', 2] ['none', 'none', 'none']
+own method [2, 'dict', 2] ['none', 'own method', 'none']
+own method [2, 'dict', 2] ['none', 'own method', 'none']
+descriptor ['no data', 'dict', 'no data'] ['none', 'own method', 'none']
+descriptor ['no data', 'dict', 'no data'] ['none', 'own method', 'none']
+data descriptor ['data', 'data', 'data'] ['none', 'own method', 'none']
+data descriptor ['data', 'data', 'data'] ['none', 'own method', 'none']
+set 3
+no descriptor ['none', 'dict', 'none'] ['none', 'own method', 'none']
+no descriptor ['none', 'dict', 'none'] ['none', 'own method', 'none']
+__getattr__ ['missing x', 'dict', 'missing x'] ['missing m', 'own method', 'missing m']
+__getattr__ ['missing x', 'dict', 'missing x'] ['missing m', 'own method', 'missing m']
+__getattribute__ ['all x', 'all x', 'all x'] ['all m', 'all m', 'all m']
+__getattribute__ ['all x', 'all x', 'all x'] ['all m', 'all m', 'all m']
+removed ['none', 'dict', 'none'] ['none', 'own method', 'none']
+removed ['none', 'dict', 'none'] ['none', 'own method', 'none']
+log x w
+log x w
+written ['v', 'v', 'v'] ['none', 'own method', 'none']
+written ['v', 'v', 'v'] ['none', 'own method', 'none']
+[1, 2, 3, 4, 5] 7 7
+179700 179700 179700
+90300
+['first time', 'second time', 'second time']
+1225 49
+QP P
+Qchanged changed
