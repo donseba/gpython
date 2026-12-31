@@ -81,6 +81,22 @@ func IntNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 	if baseObj != nil {
 		return nil, ExceptionNewf(TypeError, "int() can't convert non-string with explicit base")
 	}
+	switch x := xObj.(type) {
+	case Int, *BigInt, Bool, Float:
+	default:
+		instance, ok := x.(*Type)
+		if _, hasInt := x.(I__int__); hasInt || ok && instance.IsInstance() && instance.ObjectType.Lookup("__int__") != nil {
+			break
+		}
+		if ok && instance.IsInstance() && instance.ObjectType.Lookup("__index__") != nil {
+			n, err := Index(x)
+			if err != nil {
+				return nil, err
+			}
+			return n, nil
+		}
+		return nil, ExceptionNewf(TypeError, "int() argument must be a string, a bytes-like object or a real number, not '%s'", x.Type().Name)
+	}
 	return MakeInt(xObj)
 }
 

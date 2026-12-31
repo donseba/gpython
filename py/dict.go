@@ -98,6 +98,9 @@ func init() {
 		return nil, keyError(args[0])
 	})
 	method("popitem", "popitem() -> remove and return the last (key, value) pair", 0, 0, func(d Mapping, args Tuple) (Object, error) {
+		if d, ok := d.(*Dict); ok && d.Len() > 0 {
+			return d.popItem(true)
+		}
 		keys := d.Keys()
 		if len(keys) == 0 {
 			return nil, ExceptionNewf(KeyError, "popitem(): dictionary is empty")
@@ -134,6 +137,9 @@ func init() {
 		return None, nil
 	})
 	method("copy", "copy() -> a new dict with the same items", 0, 0, func(d Mapping, args Tuple) (Object, error) {
+		if d, ok := d.(*Dict); ok {
+			return d.copyKind()
+		}
 		out := NewDict()
 		return out, updateMapping(out, d)
 	})
@@ -155,6 +161,19 @@ func init() {
 	}, 0, "update([other], **kwargs) -> add the items of other, a dict or (key, value) pairs")
 }
 
+// addKeys sets every key of iterable to value.
+func (d *Dict) addKeys(iterable, value Object) error {
+	var failure error
+	err := iterate(iterable, entrySize, func(key Object) bool {
+		failure = d.Set(key, value)
+		return failure != nil
+	})
+	if failure != nil {
+		return failure
+	}
+	return err
+}
+
 var dictFromKeys = &ClassMethod{Callable: MustNewMethod("fromkeys", func(self Object, args Tuple) (Object, error) {
 	if err := checkArgs("fromkeys", args, 1, 2); err != nil {
 		return nil, err
@@ -163,17 +182,14 @@ var dictFromKeys = &ClassMethod{Callable: MustNewMethod("fromkeys", func(self Ob
 	if len(args) == 2 {
 		value = args[1]
 	}
-	items, err := SequenceTuple(args[0])
-	if err != nil {
-		return nil, err
-	}
 	out := NewDict()
-	for _, key := range items {
-		if err := out.Set(key, value); err != nil {
-			return nil, err
-		}
+	if class, ok := self.(*Type); ok && (class == OrderedDictType || class == DefaultDictType) {
+		out = newKind(class)
+		out.factory = None
+	} else if class == CounterType {
+		return nil, ExceptionNewf(NotImplementedError, "Counter.fromkeys() is undefined.  Use Counter(iterable) instead.")
 	}
-	return out, nil
+	return out, out.addKeys(args[0], value)
 }, 0, "fromkeys(iterable, value=None) -> a new dict with the keys of iterable")}
 
 // checkArgs returns a TypeError when a method does not have min to max arguments.
@@ -211,7 +227,7 @@ func updateMapping(d Mapping, from Object) error {
 
 	var failure error
 	i := 0
-	err := Iterate(from, func(item Object) bool {
+	err := iterate(from, entrySize, func(item Object) bool {
 		pair, err := SequenceTuple(item)
 		if err == nil && len(pair) != 2 {
 			err = ExceptionNewf(ValueError, "dictionary update sequence element #%d has length %d; 2 is required", i, len(pair))
@@ -264,6 +280,11 @@ type Dict struct {
 	index   map[interface{}]int // position in entries by hashKey
 	loose   map[looseKey][]int  // positions of the keys that have to be compared
 	count   int
+
+	// For the kinds of dict in dictkinds.go
+	class   *Type   // nil for a dict
+	factory Object  // of a defaultdict
+	limits  *Limits // or nil, for a dict that makes values itself
 }
 
 type dictEntry struct {
@@ -274,7 +295,12 @@ type dictEntry struct {
 func NewDict() *Dict { return &Dict{index: map[interface{}]int{}} }
 
 // Type of this Dict object
-func (d *Dict) Type() *Type { return StringDictType }
+func (d *Dict) Type() *Type {
+	if d.class != nil {
+		return d.class
+	}
+	return StringDictType
+}
 
 // Len returns the number of items.
 func (d *Dict) Len() int { return d.count }
@@ -401,7 +427,9 @@ func (d *Dict) Delete(key Object) (bool, error) {
 }
 
 // Clear removes all items, without looking for their keys.
-func (d *Dict) Clear() { *d = *NewDict() }
+func (d *Dict) Clear() {
+	d.entries, d.index, d.loose, d.count = nil, map[interface{}]int{}, nil, 0
+}
 
 // StringDict is a dictionary from string to object
 //
@@ -559,6 +587,11 @@ func mappingIsEqual(a Mapping, other Object, want bool) (Object, error) {
 		return NotImplemented, nil
 	}
 	equal, err := new(comparison).mapping(a, b)
+	if x, ok := a.(*Dict); ok && equal && x.class == OrderedDictType {
+		if y, ok := b.(*Dict); ok && y.class == OrderedDictType {
+			equal, err = sameOrder(x, y)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -573,8 +606,20 @@ func (d *Dict) M__bool__() (Object, error) { return NewBool(d.Len() > 0), nil }
 // M__iter__ iterates over the keys
 func (d *Dict) M__iter__() (Object, error) { return NewIterator(Tuple(d.Keys())), nil }
 
-func (d *Dict) M__getitem__(key Object) (Object, error) { return mappingGetItem(d, key) }
-func (d *Dict) M__delitem__(key Object) (Object, error) { return mappingDelItem(d, key) }
+func (d *Dict) M__getitem__(key Object) (Object, error) {
+	value, ok, err := d.Get(key)
+	if err == nil && !ok {
+		return d.missing(key)
+	}
+	return value, err
+}
+func (d *Dict) M__delitem__(key Object) (Object, error) {
+	if d.class == CounterType {
+		_, err := d.Delete(key)
+		return None, err
+	}
+	return mappingDelItem(d, key)
+}
 func (d *Dict) M__setitem__(key, value Object) (Object, error) {
 	if err := d.Set(key, value); err != nil {
 		return nil, err
@@ -733,15 +778,32 @@ func mergeDicts(a, b Object) (Object, error) {
 		return NotImplemented, nil
 	}
 	out := NewDict()
+	for _, v := range []Mapping{y, x} {
+		// The kind of the first one, but dict | OrderedDict is an OrderedDict
+		if d, ok := v.(*Dict); ok && d.class != nil {
+			out.class, out.factory, out.limits = d.class, d.factory, d.limits
+		}
+	}
 	if err := updateMapping(out, x); err != nil {
 		return nil, err
 	}
 	return out, updateMapping(out, y)
 }
 
-func (d *Dict) M__or__(other Object) (Object, error)  { return mergeDicts(d, other) }
+func (d *Dict) M__or__(other Object) (Object, error) {
+	if d.class == CounterType {
+		return d.combine(other, true, higher)
+	}
+	return mergeDicts(d, other)
+}
+
 func (d *Dict) M__ror__(other Object) (Object, error) { return mergeDicts(other, d) }
-func (d *Dict) M__ior__(other Object) (Object, error) { return d, updateMapping(d, other) }
+func (d *Dict) M__ior__(other Object) (Object, error) {
+	if d.class == CounterType {
+		return NotImplemented, nil // a = a | b
+	}
+	return d, updateMapping(d, other)
+}
 
 func (d StringDict) M__or__(other Object) (Object, error)  { return mergeDicts(d, other) }
 func (d StringDict) M__ror__(other Object) (Object, error) { return mergeDicts(other, d) }

@@ -2368,6 +2368,9 @@ func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args [
 	if co.Flags&py.CO_GENERATOR != 0 {
 		/* Create a new generator that owns the ready to run frame
 		 * and return that as the value. */
+		if err := py.ContextLimits(ctx).Generator(); err != nil {
+			return nil, err
+		}
 		return py.NewGenerator(f), nil
 	}
 

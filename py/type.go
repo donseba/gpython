@@ -228,10 +228,20 @@ func (t *Type) GetDict() StringDict {
 // delayedReady holds types waiting to be intialised
 var delayedReady = []*Type{}
 
+// readyType is (*Type).Ready, once the types of this package are ready. It is not
+// used before, because Ready needs these types.
+var readyType func(t *Type) error
+
 // TypeDelayReady stores the list of types to initialise
 //
-// Call MakeReady when all initialised
+// Call MakeReady when all initialised. A type of another package is made ready at once.
 func TypeDelayReady(t *Type) {
+	if readyType != nil {
+		if err := readyType(t); err != nil {
+			log.Fatalf("Error initialising go type %s: %v", t.Name, err)
+		}
+		return
+	}
 	delayedReady = append(delayedReady, t)
 }
 
@@ -244,6 +254,7 @@ func TypeMakeReady() (err error) {
 		}
 	}
 	delayedReady = nil
+	readyType = (*Type).Ready
 	return nil
 }
 
@@ -302,7 +313,7 @@ func (t *Type) NewTypeFlags(Name string, Doc string, New NewFunc, Init InitFunc,
 		Doc:        Doc,
 		New:        New,
 		Init:       Init,
-		Flags:      Flags,
+		Flags:      Flags &^ (TPFLAGS_READY | TPFLAGS_READYING), // these are of t
 		Dict:       StringDict{},
 		Bases:      Tuple{t},
 	}
@@ -383,7 +394,17 @@ func (t *Type) M__call__(args Tuple, kwargs StringDict) (Object, error) {
 		return nil, ExceptionNewf(TypeError, "cannot create '%s' instances", t.Name)
 	}
 
-	obj, err := t.New(t, args, kwargs)
+	var obj Object
+	var err error
+	if fn := t.Lookup("__new__"); fn != nil && fn != objectNew {
+		// A __new__ of a script gets the class as its first argument
+		if static, ok := fn.(*StaticMethod); ok {
+			fn = static.Callable
+		}
+		obj, err = Call(fn, append(Tuple{t}, args...), kwargs)
+	} else {
+		obj, err = t.New(t, args, kwargs)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -405,6 +426,33 @@ func (t *Type) M__call__(args Tuple, kwargs StringDict) (Object, error) {
 		}
 	}
 	return obj, nil
+}
+
+// objectNew is object.__new__, which makes an instance of the class it is given.
+var objectNew = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+	if len(args) == 0 {
+		return nil, ExceptionNewf(TypeError, "object.__new__(): not enough arguments")
+	}
+	class, ok := args[0].(*Type)
+	if !ok || class.IsInstance() {
+		return nil, ExceptionNewf(TypeError, "object.__new__(X): X is not a type object (%s)", args[0].Type().Name)
+	}
+	if class.New == nil {
+		return nil, ExceptionNewf(TypeError, "cannot create '%s' instances", class.Name)
+	}
+	return class.New(class, args[1:], kwargs)
+}, 0, "__new__(class) -> a new instance of class")}
+
+// fullName returns the name of a class with its module, as CPython prints it.
+func (t *Type) fullName() string {
+	name := t.Name
+	if t.Qualname != "" {
+		name = t.Qualname
+	}
+	if module, ok := t.Dict["__module__"].(String); ok && module != "builtins" {
+		return string(module) + "." + name
+	}
+	return name
 }
 
 // Internal API to look for a name through the MRO.
@@ -1466,7 +1514,8 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 
 	// Set __module__ in the dict
 	if _, ok := dict["__module__"]; !ok {
-		fmt.Printf("*** FIXME need to get the current vm globals somehow\n")
+		// FIXME this is not known for type(name, bases, dict), it is in the globals of the vm
+		dict["__module__"] = String("__main__")
 		// tmp = PyEval_GetGlobals()
 		// if tmp != nil {
 		// 	tmp, ok := tmp["__name__"]
@@ -1808,9 +1857,9 @@ func (ty *Type) M__repr__() (Object, error) {
 	}
 	if ty.Name == "" {
 		// FIXME not a good way to tell objects from classes!
-		return String(fmt.Sprintf("<%s object at %p>", ty.Type().Name, ty)), nil
+		return String(fmt.Sprintf("<%s object at %p>", ty.Type().fullName(), ty)), nil
 	}
-	return String(fmt.Sprintf("<class '%s'>", ty.Name)), nil
+	return String(fmt.Sprintf("<class '%s'>", ty.fullName())), nil
 
 }
 

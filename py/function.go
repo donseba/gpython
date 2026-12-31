@@ -15,6 +15,8 @@
 // executed so far.
 package py
 
+import "fmt"
+
 // A python Function object
 type Function struct {
 	Code        *Code      // A code object, the __code__ attribute
@@ -29,6 +31,7 @@ type Function struct {
 	Weakreflist List       // List of weak references
 	Annotations StringDict // Annotations, a dict or NULL
 	Qualname    string     // The qualified name
+	Module      Object     // The __module__ attribute when it was set, or nil
 }
 
 var FunctionType = NewType("function", "A python function")
@@ -219,6 +222,22 @@ func init() {
 			return nil
 		},
 	}
+	FunctionType.Dict["__module__"] = &Property{
+		Fget: func(self Object) (Object, error) {
+			f := self.(*Function)
+			if f.Module != nil {
+				return f.Module, nil
+			}
+			if name, ok := f.Globals["__name__"]; ok {
+				return name, nil
+			}
+			return None, nil
+		},
+		Fset: func(self, value Object) error {
+			self.(*Function).Module = value
+			return nil
+		},
+	}
 	FunctionType.Dict["__qualname__"] = &Property{
 		Fget: func(self Object) (Object, error) {
 			return String(self.(*Function).Qualname), nil
@@ -233,6 +252,10 @@ func init() {
 			return nil
 		},
 	}
+}
+
+func (f *Function) M__repr__() (Object, error) {
+	return String(fmt.Sprintf("<function %s at %p>", f.Qualname, f)), nil
 }
 
 // Make sure it satisfies the interface

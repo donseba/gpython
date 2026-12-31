@@ -19,6 +19,8 @@ import (
 const DefaultMaxDepth = 1000
 
 const (
+	generatorSize = 256 // about the bytes of a generator
+
 	entrySize  = 128     // about the bytes of an item in a dict, or of a small object
 	objectSize = 16      // bytes of an item in a list or tuple
 	sourceSize = 100     // about the bytes that compiling a character of source takes
@@ -193,6 +195,8 @@ func sizeOf(v Object) int64 {
 		return int64(x.dict.Len()) * entrySize
 	case Mapping:
 		return int64(x.Len()) * entrySize
+	case *Deque:
+		return int64(x.len()) * objectSize
 	case *DictView:
 		return int64(x.dict.Len()) * entrySize
 	}
@@ -377,7 +381,7 @@ func (l *Limits) Call(fn Object, args Tuple, kwargs StringDict) error {
 		switch f {
 		case ListType, TupleType:
 			return l.Alloc(sizeOf(args[0]))
-		case DictType, SetType, FrozenSetType:
+		case DictType, SetType, FrozenSetType, DefaultDictType, OrderedDictType, CounterType:
 			size := sizeOf(args[0])
 			switch args[0].(type) {
 			case *List, Tuple:
@@ -500,6 +504,13 @@ func (l *Limits) callMethod(self Object, name string, args Tuple) error {
 			return l.Alloc(sizeOf(self))
 		case "append", "insert":
 			return l.Alloc(2 * objectSize)
+		}
+	case *Deque:
+		switch name {
+		case "append", "appendleft", "insert":
+			return l.Alloc(2 * objectSize)
+		case "copy":
+			return l.Alloc(sizeOf(self))
 		}
 	case *Set, *FrozenSet:
 		switch name {
@@ -637,6 +648,16 @@ func (l *Limits) replace(self string, args Tuple) error {
 	return l.Alloc(int64(len(self)))
 }
 
+// Tick is for Go code that does a lot of work without making anything. It is called
+// about every 1000 steps, and returns an error when the script has to stop.
+func (l *Limits) Tick() error {
+	if l == nil {
+		return nil
+	}
+	l.ticks += checkEvery - 1 - l.ticks%checkEvery
+	return l.Check()
+}
+
 // NextItem is for Go code that goes through items. It checks once in a while
 // whether the script has to stop.
 func (l *Limits) NextItem(count *int) error { return l.nextItem(count) }
@@ -648,6 +669,12 @@ func (l *Limits) Watch(v Object) {
 		return
 	}
 	switch x := v.(type) {
+	case *Dict:
+		if x.class != nil {
+			x.limits = l
+		}
+	case *Deque:
+		x.limits = l
 	case *Range:
 		x.limits = l
 	case *Map:
@@ -665,9 +692,12 @@ func (l *Limits) Result(fn Object, args Tuple, res Object) error {
 	if !l.limitsMemory() || len(args) == 0 || sizeOf(args[0]) > 0 {
 		return nil
 	}
+	if limits, _ := iteratorLimits(args[0]); limits != nil {
+		return nil // these are counted one by one
+	}
 	switch f := fn.(type) {
 	case *Type:
-		if f != DictType && f != SetType && f != FrozenSetType {
+		if !f.IsSubtype(DictType) && f != SetType && f != FrozenSetType && f != DequeType {
 			return nil
 		}
 	case *BoundMethod:
@@ -688,6 +718,9 @@ func (l *Limits) Result(fn Object, args Tuple, res Object) error {
 func (l *Limits) Build(count int) error {
 	return l.Alloc(int64(count+2) * objectSize)
 }
+
+// Generator counts the memory of a new generator.
+func (l *Limits) Generator() error { return l.Alloc(generatorSize) }
 
 // Entry counts the memory of an item that is added to a dict or set.
 func (l *Limits) Entry() error { return l.Alloc(entrySize) }

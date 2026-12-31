@@ -309,3 +309,5 @@ func init() {
 // Check interface is satisfied
 var _ floatArithmetic = Complex(complex(0, 0))
 var _ richComparison = Complex(0)
+
+func (a Complex) M__bool__() (Object, error) { return NewBool(a != 0), nil }

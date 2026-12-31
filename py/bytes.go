@@ -298,3 +298,5 @@ If the optional argument count is given, only the first count occurrences are
 replaced.`)
 
 }
+
+func (a Bytes) M__bool__() (Object, error) { return NewBool(len(a) > 0), nil }

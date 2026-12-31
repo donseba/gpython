@@ -1,0 +1,30 @@
+6 5
+9 ['a', 'b']
+TypeError reduce() of empty iterable with no initial value
+5 () {'base': 2} <class 'int'> functools.partial(<built-in function print>, 1, sep='-')
+5 3
+a b!
+TypeError the first argument must be callable
+['A', 'b']
+2 4 2 6 4 [1, 2, 3, 2, 5] CacheInfo(hits=1, misses=4, maxsize=2, currsize=2) f doc f 10
+1 {'maxsize': 2, 'typed': False}
+CacheInfo(hits=0, misses=0, maxsize=2, currsize=0) 2 2 2 CacheInfo(hits=1, misses=2, maxsize=2, currsize=2)
+TypeError unhashable type: 'list'
+2880067194370816120 CacheInfo(hits=88, misses=91, maxsize=None, currsize=91)
+1 1.0 1.0 CacheInfo(hits=1, misses=2, maxsize=128, currsize=2)
+1 1.0 CacheInfo(hits=0, misses=2, maxsize=128, currsize=2) 1 3
+ValueError 1
+ValueError 1
+CacheInfo(hits=0, misses=2, maxsize=128, currsize=0)
+2 2 1 2 2 dc {'c': 2}
+3
+2 k doc k 1 1 k
+__main__
+True True True False 5
+TypeError '<=' not supported between instances of 'T' and 'int'
+ValueError must define at least one ordering operation: < > <= >=
+True True True False
+[3, 2, 1]
+3
+int obj list A A int int s int
+True

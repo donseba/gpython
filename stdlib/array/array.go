@@ -531,7 +531,7 @@ func (arr *array) extendRune(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendRune(o)
@@ -552,7 +552,7 @@ func (arr *array) extendI8(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendI8(o)
@@ -573,7 +573,7 @@ func (arr *array) extendI16(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendI16(o)
@@ -594,7 +594,7 @@ func (arr *array) extendI32(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendI32(o)
@@ -615,7 +615,7 @@ func (arr *array) extendI64(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendI64(o)
@@ -636,7 +636,7 @@ func (arr *array) extendU8(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendU8(o)
@@ -657,7 +657,7 @@ func (arr *array) extendU16(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendU16(o)
@@ -678,7 +678,7 @@ func (arr *array) extendU32(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendU32(o)
@@ -699,7 +699,7 @@ func (arr *array) extendU64(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendU64(o)
@@ -720,7 +720,7 @@ func (arr *array) extendF32(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendF32(o)
@@ -741,7 +741,7 @@ func (arr *array) extendF64(arg py.Object) (py.Object, error) {
 
 	for {
 		o, err := nxt.M__next__()
-		if err == py.StopIteration {
+		if err != nil && py.IsException(py.StopIteration, err) {
 			break
 		}
 		_, err = arr.appendF64(o)

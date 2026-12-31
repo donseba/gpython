@@ -197,3 +197,19 @@ var _ I__eq__ = Tuple(nil)
 var _ I__ne__ = Tuple(nil)
 
 var _ richComparison = Tuple(nil)
+
+// TupleItems returns the values of a tuple, or of an instance of a class that is made
+// with collections.namedtuple.
+func TupleItems(v Object) (Tuple, bool) {
+	switch x := v.(type) {
+	case Tuple:
+		return x, true
+	case *Type:
+		if x.IsInstance() {
+			if items, ok := x.Dict["_items"].(Tuple); ok && x.Type().Lookup("_fields") != nil {
+				return items, true
+			}
+		}
+	}
+	return nil, false
+}

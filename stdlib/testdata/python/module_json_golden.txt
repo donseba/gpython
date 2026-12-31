@@ -1,0 +1,132 @@
+{"a": 1, "b": [1.5, true, null, "x\"\n\t\u00e9\u20ac\ud83d\ude00\u007f/\\"], "c": {}, "d": [], "e": [1, 2], "3": 4, "null": 1, "true": 2, "1.5": 0, "big": 1208925819614629174706176}
+{
+  "a": 1,
+  "b": [
+    1.5,
+    true,
+    null,
+    "x\"\n\t\u00e9\u20ac\ud83d\ude00\u007f/\\"
+  ],
+  "c": {},
+  "d": [],
+  "e": [
+    1,
+    2
+  ],
+  "3": 4,
+  "null": 1,
+  "true": 2,
+  "1.5": 0,
+  "big": 1208925819614629174706176
+}
+{"a":1,"b":[1.5,true,null,"x\"\n\té€😀/\\"],"c":{},"d":[],"e":[1,2],"3":4,"null":1,"true":2,"1.5":0,"big":1208925819614629174706176}
+[
+--[],
+--{},
+--[
+----1,
+----[
+------2
+----]
+--]
+] [
+1
+]
+[
+ 1;
+ 2
+]
+{"a": {"c": 2, "d": 1}, "b": 1} "a"
+1e+100 1e+16 0.1 -0.0
+[Infinity, -Infinity, NaN]
+TypeError Object of type set is not JSON serializable
+TypeError Object of type type is not JSON serializable
+TypeError keys must be str, int, float, bool or None, not tuple
+{"a": 1}
+TypeError '<' not supported between instances of 'int' and 'str'
+ValueError Out of range float values are not JSON compliant: nan
+ValueError Circular reference detected
+ValueError Circular reference detected
+[{"x": 1}, [1]]
+ValueError Circular reference detected
+ZeroDivisionError division by zero
+{"s": [1]} {
+ "s": [
+  1
+ ]
+} [2]
+TypeError Object of type A is not JSON serializable
+[1, 2] {"a": 2, "b": 1} {"z": 1, "a": 2}
+{"a": 1} [1]
+1
+[1, 2.5, -300.0, 100000.0, 0, 0, 1.0]
+{'a': {'b': None}, 'c': [True, False]}
+'é😀\n/\x08\x0c'
+[]
+{}
+[]
+{}
+'é'
+nan
+[inf, -inf]
+{'a': 2}
+123456789012345678901234567890
+inf
+'\x7f'
+'' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+' ' Expecting value: line 1 column 2 (char 1) | Expecting value 1 1 2 True True
+'[1,]' Expecting value: line 1 column 4 (char 3) | Expecting value 3 1 4 True True
+'[1' Expecting ',' delimiter: line 1 column 3 (char 2) | Expecting ',' delimiter 2 1 3 True True
+'[' Expecting value: line 1 column 2 (char 1) | Expecting value 1 1 2 True True
+'{' Expecting property name enclosed in double quotes: line 1 column 2 (char 1) | Expecting property name enclosed in double quotes 1 1 2 True True
+'{"a"' Expecting ':' delimiter: line 1 column 5 (char 4) | Expecting ':' delimiter 4 1 5 True True
+'{"a":' Expecting value: line 1 column 6 (char 5) | Expecting value 5 1 6 True True
+'{"a":1' Expecting ',' delimiter: line 1 column 7 (char 6) | Expecting ',' delimiter 6 1 7 True True
+'{"a":1,' Expecting property name enclosed in double quotes: line 1 column 8 (char 7) | Expecting property name enclosed in double quotes 7 1 8 True True
+'{"a":1,}' Expecting property name enclosed in double quotes: line 1 column 8 (char 7) | Expecting property name enclosed in double quotes 7 1 8 True True
+'{a:1}' Expecting property name enclosed in double quotes: line 1 column 2 (char 1) | Expecting property name enclosed in double quotes 1 1 2 True True
+"{'a':1}" Expecting property name enclosed in double quotes: line 1 column 2 (char 1) | Expecting property name enclosed in double quotes 1 1 2 True True
+'[1 2]' Expecting ',' delimiter: line 1 column 4 (char 3) | Expecting ',' delimiter 3 1 4 True True
+'1 2' Extra data: line 1 column 3 (char 2) | Extra data 2 1 3 True True
+'"abc' Unterminated string starting at: line 1 column 1 (char 0) | Unterminated string starting at 0 1 1 True True
+'"a\nb"' Invalid control character at: line 1 column 3 (char 2) | Invalid control character at 2 1 3 True True
+'"\\x"' Invalid \escape: line 1 column 2 (char 1) | Invalid \escape 1 1 2 True True
+'"\\u12"' Invalid \uXXXX escape: line 1 column 3 (char 2) | Invalid \uXXXX escape 2 1 3 True True
+'"\\u12g4"' Invalid \uXXXX escape: line 1 column 3 (char 2) | Invalid \uXXXX escape 2 1 3 True True
+'nul' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'tru' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'01' Extra data: line 1 column 2 (char 1) | Extra data 1 1 2 True True
+'-' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'1.' Extra data: line 1 column 2 (char 1) | Extra data 1 1 2 True True
+'.5' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'+1' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'[1,,2]' Expecting value: line 1 column 4 (char 3) | Expecting value 3 1 4 True True
+'{"a" 1}' Expecting ':' delimiter: line 1 column 6 (char 5) | Expecting ':' delimiter 5 1 6 True True
+'{"a":1 "b"}' Expecting ',' delimiter: line 1 column 8 (char 7) | Expecting ',' delimiter 7 1 8 True True
+'\n\n  x' Expecting value: line 3 column 3 (char 4) | Expecting value 4 3 3 True True
+'{"é": x}' Expecting value: line 1 column 7 (char 6) | Expecting value 6 1 7 True True
+'"\\' Unterminated string starting at: line 1 column 1 (char 0) | Unterminated string starting at 0 1 1 True True
+'[1]]' Extra data: line 1 column 4 (char 3) | Extra data 3 1 4 True True
+'{"a":}' Expecting value: line 1 column 6 (char 5) | Expecting value 5 1 6 True True
+'True' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'1.e5' Extra data: line 1 column 2 (char 1) | Extra data 1 1 2 True True
+'1e' Extra data: line 1 column 2 (char 1) | Extra data 1 1 2 True True
+'-a' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'--1' Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1 True True
+'{"a":1,,}' Expecting property name enclosed in double quotes: line 1 column 8 (char 7) | Expecting property name enclosed in double quotes 7 1 8 True True
+'[,]' Expecting value: line 1 column 2 (char 1) | Expecting value 1 1 2 True True
+'{,}' Expecting property name enclosed in double quotes: line 1 column 2 (char 1) | Expecting property name enclosed in double quotes 1 1 2 True True
+'\ufeff1' Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0) | Unexpected UTF-8 BOM (decode using utf-8-sig) 0 1 1 True True
+'"\\ud83d\\u"' Invalid \uXXXX escape: line 1 column 9 (char 8) | Invalid \uXXXX escape 8 1 9 True True
+TypeError the JSON object must be str, bytes or bytearray, not int
+TypeError the JSON object must be str, bytes or bytearray, not NoneType
+{'a': 'é'} ('h', {'a': 1})
+OrderedDict({'b': 1, 'a': 2})
+['1.5', '2!']
+NaN a
+b
+([1], 3) 1
+JSONDecodeError Expecting value: line 1 column 1 (char 0)
+{"a": [1]} {'a': [1]}
+[1.5, True, None, 'x"\n\té€😀\x7f/\\']
+no error: '[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]'

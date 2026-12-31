@@ -69,6 +69,17 @@ func TestDeadline(t *testing.T) {
 		"close":        "def f():\n  try: yield 1\n  finally:\n    while True: pass\nx = f()\nnext(x)\nx.close()",
 		"translate":    "class T:\n  def __getitem__(s, i):\n    while True: pass\n'a'.translate(T())",
 		"set update":   "s = set()\ns.update(iter(int, 1))",
+		"itertools":    "from itertools import *\nnext(dropwhile(lambda x: True, count()))",
+		"deque":        "from collections import *\ndeque(iter(int, 1), maxlen=3)",
+		"defaultdict":  "from collections import *\ndef f():\n  while True: pass\ndefaultdict(f)[1]",
+		"cmp_to_key":   "from functools import *\ndef f(a, b):\n  while True: pass\nsorted([1, 2], key=cmp_to_key(f))",
+		"json":         "import json\na = []\nfor i in range(60): a = [a, a]\njson.dumps(a)",
+		"json hook":    "import json\ndef f(o):\n  while True: pass\njson.loads('{}', object_hook=f)",
+		"re":           "import re\nre.match('(a+)+$', 'a' * 50 + 'b')",
+		"re groups":    "import re\nre.match('(?=(a|aa)+$)', 'a' * 100 + 'b')",
+		"re counters":  "import re\nre.match('(?:(?:(?:){1000000}){1000000}){1000000}b', 'a')",
+		"re long text": "import re\nre.search('a*b', 'a' * 10**6)",
+		"re sub":       "import re\ndef f(m):\n  while True: pass\nre.sub('a', f, 'a')",
 		"sumprod":      "import math\nmath.sumprod(iter(int, 1), iter(int, 1))",
 	} {
 		source := source
@@ -98,50 +109,68 @@ func TestCancel(t *testing.T) {
 
 func TestMemory(t *testing.T) {
 	for name, source := range map[string]string{
-		"string doubling": "s = 'a'\nwhile True: s += s",
-		"list doubling":   "l = [1]\nwhile True: l = l + l",
-		"extend":          "l = [1]\nwhile True: l.extend(l)",
-		"repeat":          "'a' * 10**12",
-		"repeat list":     "[0] * 10**10",
-		"bytes":           "bytes(10**12)",
-		"power":           "3 ** 10**9",
-		"pow":             "pow(3, 10**9)",
-		"shift":           "1 << 10**10",
-		"replace":         "('a' * 10**6).replace('a', 'b' * 10**6)",
-		"unbound":         "str.replace('a' * 10**6, 'a', 'b' * 10**6)",
-		"join":            "('a' * 10**6).join(['a'] * 10**6)",
-		"ljust":           "'a'.ljust(10**12)",
-		"dunder":          "'a'.__mul__(10**12)",
-		"dunder power":    "(3).__pow__(10**9)",
-		"map":             "list(map(('a' * 10**6).__mul__, [10**6]))",
-		"append":          "l = []\nwhile True: l.append(1)",
-		"dict":            "d = {}\ni = 0\nwhile True:\n  i += 1\n  d[i] = i",
-		"comprehension":   "[i for i in range(10**12)]",
-		"list of range":   "list(range(10**12))",
-		"set":             "set(range(10**12))",
-		"objects":         "class A: pass\nl = [A() for i in range(10**12)]",
-		"unpack":          "[*range(10**12)]",
-		"unpack call":     "print(*range(10**12), *range(10**12))",
-		"unpack dict":     "d = {i: i for i in range(1000)}\na = []\nwhile True: a.append({**d})",
-		"dict or":         "d = {i: i for i in range(1000)}\na = []\nwhile True: a.append(d | d)",
-		"set or":          "d = {i for i in range(1000)}\na = []\nwhile True: a.append(d | d)",
-		"fromkeys":        "a = []\nwhile True: a.append(dict.fromkeys(range(1000)))",
-		"dir":             "class A:\n  def __dir__(s): return range(10**12)\ndir(A())",
-		"to_bytes":        "(1).to_bytes(10**12, 'big')",
-		"to_bytes name":   "(1).to_bytes(length=10**12)",
-		"expandtabs":      "('\\t' * 10**5).expandtabs(10**6)",
-		"translate":       "('a' * 10**5).translate({97: 'b' * 10**5})",
-		"comb":            "import math\nmath.comb(10**9, 10**8)",
-		"perm":            "import math\nmath.perm(10**9, 10**8)",
-		"prod":            "import math\nmath.prod(range(1, 10**9))",
-		"lcm":             "import math\nmath.lcm(*range(1, 10**5))",
-		"except":          "try: 'a' * 10**12\nexcept: pass\nprint('no')",
+		"string doubling":   "s = 'a'\nwhile True: s += s",
+		"list doubling":     "l = [1]\nwhile True: l = l + l",
+		"extend":            "l = [1]\nwhile True: l.extend(l)",
+		"repeat":            "'a' * 10**12",
+		"repeat list":       "[0] * 10**10",
+		"bytes":             "bytes(10**12)",
+		"power":             "3 ** 10**9",
+		"pow":               "pow(3, 10**9)",
+		"shift":             "1 << 10**10",
+		"replace":           "('a' * 10**6).replace('a', 'b' * 10**6)",
+		"unbound":           "str.replace('a' * 10**6, 'a', 'b' * 10**6)",
+		"join":              "('a' * 10**6).join(['a'] * 10**6)",
+		"ljust":             "'a'.ljust(10**12)",
+		"dunder":            "'a'.__mul__(10**12)",
+		"dunder power":      "(3).__pow__(10**9)",
+		"map":               "list(map(('a' * 10**6).__mul__, [10**6]))",
+		"append":            "l = []\nwhile True: l.append(1)",
+		"dict":              "d = {}\ni = 0\nwhile True:\n  i += 1\n  d[i] = i",
+		"comprehension":     "[i for i in range(10**12)]",
+		"list of range":     "list(range(10**12))",
+		"set":               "set(range(10**12))",
+		"objects":           "class A: pass\nl = [A() for i in range(10**12)]",
+		"unpack":            "[*range(10**12)]",
+		"unpack call":       "print(*range(10**12), *range(10**12))",
+		"unpack dict":       "d = {i: i for i in range(1000)}\na = []\nwhile True: a.append({**d})",
+		"dict or":           "d = {i: i for i in range(1000)}\na = []\nwhile True: a.append(d | d)",
+		"set or":            "d = {i for i in range(1000)}\na = []\nwhile True: a.append(d | d)",
+		"fromkeys":          "a = []\nwhile True: a.append(dict.fromkeys(range(1000)))",
+		"dir":               "class A:\n  def __dir__(s): return range(10**12)\ndir(A())",
+		"to_bytes":          "(1).to_bytes(10**12, 'big')",
+		"to_bytes name":     "(1).to_bytes(length=10**12)",
+		"expandtabs":        "('\\t' * 10**5).expandtabs(10**6)",
+		"translate":         "('a' * 10**5).translate({97: 'b' * 10**5})",
+		"comb":              "import math\nmath.comb(10**9, 10**8)",
+		"perm":              "import math\nmath.perm(10**9, 10**8)",
+		"prod":              "import math\nmath.prod(range(1, 10**9))",
+		"lcm":               "import math\nmath.lcm(*range(1, 10**5))",
+		"list of generator": "def f():\n  while True: yield 1\nlist(f())",
+		"set of generator":  "def f():\n  i = 0\n  while True:\n    yield i\n    i += 1\nset(f())",
+		"own iterator":      "class A:\n  def __iter__(s): return s\n  def __next__(s): return 1\nlist(A())",
+		"zip":               "from itertools import *\nlist(zip(count(), count()))",
+		"product":           "from itertools import *\nproduct(count())",
+		"deque":             "from collections import *\nq = deque()\nwhile True: q.append(1)",
+		"deque repeat":      "from collections import *\ndeque([1]) * 10**12",
+		"defaultdict":       "from collections import *\nd = defaultdict(int)\ni = 0\nwhile True:\n  d[i]\n  i += 1",
+		"Counter":           "from collections import *\nCounter(range(10**12))",
+		"most_common":       "from collections import *\nc = Counter(range(10**4))\na = []\nwhile True: a.append(c.most_common())",
+		"lru_cache":         "from functools import *\n@cache\ndef f(x): return x\ni = 0\nwhile True:\n  f(i)\n  i += 1",
+		"json dumps":        "import json\njson.dumps([[[1]]], indent=10**9)",
+		"json loads":        "import json\njson.loads('[' + '1,' * 10**7 + '1]')",
+		"re sub":            "import re\nre.sub('a', 'b' * 10**5, 'a' * 10**5)",
+		"re compile":        "import re\na = []\nwhile True: a.append(re.compile('a' * 2000))",
+		"re stack":          "import re\nre.match('(?:a|b)*', 'a' * 10**7)",
+		"strftime":          "from datetime import *\ndate(2020, 1, 1).strftime('%c' * 10**6)",
+		"except":            "try: 'a' * 10**12\nexcept: pass\nprint('no')",
 	} {
 		source := source
 		t.Run(name, func(t *testing.T) {
 			maxAlloc := int64(32 << 20)
 			switch name {
-			case "append", "dict", "comprehension", "list of range", "set", "objects", "unpack", "unpack call", "dir":
+			case "append", "dict", "comprehension", "list of range", "set", "objects", "unpack", "unpack call", "dir",
+				"list of generator", "set of generator", "own iterator", "zip", "product", "deque", "defaultdict", "Counter", "lru_cache":
 				maxAlloc = 4 << 20 // These grow by one at a time, which is slow with -race
 			}
 			out, err := run(t, source, py.ContextOpts{MaxAlloc: maxAlloc})
@@ -376,5 +405,70 @@ func BenchmarkLoop(b *testing.B) {
 		if _, err := run(b, "x = 0\nfor i in range(100000): x += i", py.ContextOpts{MaxAlloc: 1 << 26}); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// The modules use each other, but a script gets only those that are allowed.
+func TestRestrictedModules(t *testing.T) {
+	opts := py.ContextOpts{Restricted: true, Modules: []string{"datetime", "functools"}}
+	out, err := run(t, "import datetime, functools\nprint(datetime.date.fromisoformat('2020-01-02'))", opts)
+	if err != nil || out != "2020-01-02\n" {
+		t.Errorf("got %q, %v", out, err)
+	}
+	for _, module := range []string{"re", "collections", "json", "os", "time"} {
+		_, err := run(t, "import datetime, functools\nimport "+module, opts)
+		if !py.IsException(py.ImportError, err) {
+			t.Errorf("%s: got error %v", module, err)
+		}
+	}
+}
+
+// The deep data is read and written without using the stack of Go.
+func TestDeepJSON(t *testing.T) {
+	for _, source := range []string{
+		"json.loads('[' * 10**6)",
+		"json.loads('{\"a\":' * 10**6)",
+		"a = []\nfor i in range(10**5): a = [a]\njson.dumps(a)",
+		"json.dumps(1j, default=lambda o: [o])",
+	} {
+		if _, err := run(t, "import json\n"+source, py.ContextOpts{}); !py.IsException(py.RecursionError, err) {
+			t.Errorf("%s: got error %v", source, err)
+		}
+	}
+}
+
+func TestLocalTime(t *testing.T) {
+	location, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Skip(err)
+	}
+	old := time.Local
+	time.Local = location
+	defer func() { time.Local = old }()
+
+	// The output of CPython 3.12. The clock goes back at the end of october, so 02:30 comes twice.
+	out, err := run(t, `
+from datetime import *
+for ts in (0, 1711846799, 1711846800, 1729990799, 1729990800, 1729994400):
+    x = datetime.fromtimestamp(ts)
+    print(x, x.fold, x.timestamp(), x.astimezone())
+print(datetime(2024, 3, 31, 2, 30).timestamp(), datetime(2024, 3, 31, 2, 30, fold=1).timestamp())
+print(datetime(2024, 10, 27, 2, 30).timestamp(), datetime(2024, 10, 27, 2, 30, fold=1).timestamp())
+print(datetime(2024, 7, 1).astimezone().tzname())
+print(abs(datetime.now().timestamp() - datetime.now(timezone.utc).timestamp()) < 60)
+`, py.ContextOpts{})
+	want := `1970-01-01 01:00:00 0 0.0 1970-01-01 01:00:00+01:00
+2024-03-31 01:59:59 0 1711846799.0 2024-03-31 01:59:59+01:00
+2024-03-31 03:00:00 0 1711846800.0 2024-03-31 03:00:00+02:00
+2024-10-27 02:59:59 0 1729990799.0 2024-10-27 02:59:59+02:00
+2024-10-27 02:00:00 1 1729990800.0 2024-10-27 02:00:00+01:00
+2024-10-27 03:00:00 0 1729994400.0 2024-10-27 03:00:00+01:00
+1711848600.0 1711845000.0
+1729989000.0 1729992600.0
+CEST
+True
+`
+	if err != nil || out != want {
+		t.Errorf("got %v\n%s", err, out)
 	}
 }
