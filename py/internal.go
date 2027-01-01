@@ -115,6 +115,9 @@ func IndexInt(a Object) (int, error) {
 // If index is out of range throws IndexError
 func IndexIntCheck(a Object, max int) (int, error) {
 	i, err := IndexInt(a)
+	if err != nil && IsException(OverflowError, err) {
+		return 0, ExceptionNewf(IndexError, "cannot fit 'int' into an index-sized integer")
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -228,7 +231,8 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 	// Call __getattribute__ unconditionally if it exists
 	if I, ok := self.(I__getattribute__); ok {
 		return I.M__getattribute__(key)
-	} else if res, ok, err = TypeCall1(self, "__getattribute__", Object(String(key))); ok {
+	} else if findHooks(self).getAttribute {
+		res, _, err = TypeCall1(self, "__getattribute__", Object(String(key)))
 		return res, err
 	}
 
@@ -366,11 +370,9 @@ func SetAttrString(self Object, key string, value Object) (Object, error) {
 	}
 
 	// The __setattr__ of a script goes before everything else
-	if class := classOf(self); class != nil {
-		if fn := class.Lookup("__setattr__"); fn != nil && fn != Object(objectSetAttr) {
-			res, _, err := TypeCall2(self, "__setattr__", String(key), value)
-			return res, err
-		}
+	if findHooks(self).setAttr {
+		res, _, err := TypeCall2(self, "__setattr__", String(key), value)
+		return res, err
 	}
 	return setAttr(self, key, value)
 }
@@ -433,7 +435,9 @@ func setAttr(self Object, key string, value Object) (Object, error) {
 		if dict == nil {
 			return nil, ExceptionNewf(SystemError, "nil Dict in %s", self.Type().Name)
 		}
+		before := dict[key]
 		dict[key] = value
+		classChanged(self, key, before, value)
 		return None, nil
 	}
 
@@ -496,8 +500,9 @@ func deleteAttr(self Object, key string) error {
 		if dict == nil {
 			return ExceptionNewf(SystemError, "nil Dict in %s", self.Type().Name)
 		}
-		if _, ok := dict[key]; ok {
+		if before, ok := dict[key]; ok {
 			delete(dict, key)
+			classChanged(self, key, before, nil)
 			return nil
 		}
 	}

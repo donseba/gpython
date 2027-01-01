@@ -143,6 +143,17 @@ func (it *RangeIterator) M__next__() (Object, error) {
 	return r, nil
 }
 
+// Following returns the next number for a loop of the script. It returns false when
+// M__next__ has to be used: at the end, and when the numbers have to be counted.
+func (it *RangeIterator) Following() (Int, bool) {
+	number := it.Index
+	if it.limits != nil || it.Step > 0 && number >= it.Stop || it.Step <= 0 && number <= it.Stop {
+		return 0, false
+	}
+	it.Index += it.Step
+	return number, true
+}
+
 func computeItem(r *Range, item Int) Int {
 	incr := item * r.Step
 	res := r.Start + incr

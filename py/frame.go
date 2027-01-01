@@ -6,6 +6,8 @@
 
 package py
 
+import "sync"
+
 // What kind of block this is
 type TryBlockType byte
 
@@ -73,6 +75,9 @@ type Frame struct {
 	Blockstack []TryBlock // for try and loop blocks
 	Block      *TryBlock  // pointer to current block or nil
 	Localsplus []Object   // LocalVars + CellAndFreeVars
+
+	VM   any  // state of the virtual machine, which is reused together with the frame
+	Kept bool // set when something can use the frame after the call, such as a traceback
 }
 
 var FrameType = NewType("frame", "Represents a stack frame")
@@ -82,6 +87,36 @@ func (o *Frame) Type() *Type {
 	return FrameType
 }
 
+// framePool has frames of calls that have ended. Most of the time of a call would go
+// to making a frame, and to removing it again.
+var framePool = sync.Pool{New: func() any { return new(Frame) }}
+
+// maxPooled is the number of values a frame can have to be used again.
+const maxPooled = 256
+
+// Release makes a frame available for another call. Nothing may use it after that,
+// so it does nothing for a frame that is part of a traceback.
+func (f *Frame) Release() {
+	values := f.Localsplus[:cap(f.Localsplus)]
+	if f.Kept || len(values) > maxPooled {
+		return
+	}
+	clear(values[:len(f.Localsplus)+int(f.Code.Stacksize)]) // the rest is still empty
+	// NewFrame sets the other fields. The garbage collector empties the pool, so it does
+	// not matter that these stay until then.
+	f.Localsplus = values[:0]
+	f.Blockstack = f.Blockstack[:0]
+	f.Block = nil
+	f.Lasti = 0
+	f.Locals = nil
+	f.Yielded = false
+	f.Thrown = nil
+	if f.Handling.Type != nil || f.Handling.Value != nil {
+		f.Handling = ExceptionInfo{}
+	}
+	framePool.Put(f)
+}
+
 // Make a new frame for a code object
 func NewFrame(ctx Context, globals, locals StringDict, code *Code, closure Tuple) *Frame {
 	nlocals := int(code.Nlocals)
@@ -89,23 +124,28 @@ func NewFrame(ctx Context, globals, locals StringDict, code *Code, closure Tuple
 	nfrees := len(code.Freevars)
 	varsize := nlocals + ncells + nfrees
 	// Allocate the stack, locals, cells and frees in a contigious block of memory
-	allocation := make([]Object, varsize)
+	f := framePool.Get().(*Frame)
+	size := varsize + int(code.Stacksize)
+	allocation := f.Localsplus
+	if cap(allocation) < size {
+		allocation = make([]Object, size)
+	}
+	allocation = allocation[:size]
 	localVars := allocation[:nlocals]
 	//cellVars := allocation[nlocals : nlocals+ncells]
 	//freeVars := allocation[nlocals+ncells : varsize]
 	cellAndFreeVars := allocation[nlocals:varsize]
 
-	return &Frame{
-		Context:         ctx,
-		Globals:         globals,
-		Locals:          locals,
-		Code:            code,
-		LocalVars:       localVars,
-		CellAndFreeVars: cellAndFreeVars,
-		Builtins:        ctx.Store().Builtins.Globals,
-		Localsplus:      allocation,
-		Stack:           make([]Object, 0, code.Stacksize),
-	}
+	f.Context = ctx
+	f.Globals = globals
+	f.Locals = locals
+	f.Code = code
+	f.LocalVars = localVars
+	f.CellAndFreeVars = cellAndFreeVars
+	f.Builtins = ctx.Store().Builtins.Globals
+	f.Localsplus = allocation[:varsize]
+	f.Stack = allocation[varsize:varsize:size]
+	return f
 }
 
 // Python globals  are looked up in two scopes

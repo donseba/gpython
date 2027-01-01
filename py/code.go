@@ -263,3 +263,12 @@ func (co *Code) M__ne__(other Object) (Object, error) {
 // Check interface is satisfied
 var _ I__eq__ = (*Code)(nil)
 var _ I__ne__ = (*Code)(nil)
+
+// NewLocals returns the dictionary for the local variables of a call. It is nil for most
+// functions, because these have their variables in the frame.
+func (co *Code) NewLocals() StringDict {
+	if co.Flags&(CO_OPTIMIZED|CO_NEWLOCALS) == CO_OPTIMIZED|CO_NEWLOCALS {
+		return nil
+	}
+	return NewStringDict()
+}
