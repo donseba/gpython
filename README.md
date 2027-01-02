@@ -2,58 +2,62 @@
 
 [![Build Status](https://github.com/donseba/gpython/workflows/CI/badge.svg)](https://github.com/donseba/gpython/actions)
 [![Go Reference](https://pkg.go.dev/badge/github.com/donseba/gpython.svg)](https://pkg.go.dev/github.com/donseba/gpython)
-[![License](https://img.shields.io/badge/License-BSD--3-blue.svg)](https://github.com/donseba/gpython/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/License-BSD--3-blue.svg)](LICENSE)
 
-This is a fork of [go-python/gpython](https://github.com/go-python/gpython), which is no longer maintained.
+gpython is a Python interpreter written in Go. It lets a Go program run Python scripts,
+without CPython and without cgo.
 
-gpython is a part re-implementation, part port of the Python 3.4
-interpreter in Go, with much of what was added up to Python 3.12.  Although there are many areas of improvement,
-it stands as an noteworthy achievement in capability and potential.
- 
-gpython includes:
+  * Python 3.4 with most of the language that was added up to 3.12, see
+    [Differences with CPython](#differences-with-cpython)
+  * limits on time, memory and modules, for [scripts of others](#running-scripts-of-others)
+  * Go functions and types that a script can use
+  * many interpreters next to each other in one program
+  * a part of the standard library, see [Modules](#modules)
+  * an interactive mode
 
-  * lexer, parser, and compiler
-  * runtime and high-level convenience functions
-  * multi-context interpreter instancing
-  * easy embedding into your Go application
-  * interactive mode (REPL) ([try the original online](https://gpython.org), which has less than this fork)
+It can not use packages that are written in C, such as `numpy`.
 
+This is a fork of [go-python/gpython](https://github.com/go-python/gpython), which is no
+longer maintained.
 
-gpython does not include all python modules, as many of the core
-modules are written in C not python. See [Modules](#modules) for those it has.
+## Getting started
 
-## Install
+Add it to a Go program:
 
-With Go installed:
+    go get github.com/donseba/gpython
+
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/donseba/gpython/py"
+	_ "github.com/donseba/gpython/stdlib"
+)
+
+func main() {
+	ctx := py.NewContext(py.DefaultContextOpts())
+	defer ctx.Close()
+
+	module, err := py.RunSrc(ctx, "total = sum(x * x for x in range(10))", "script", nil)
+	if err != nil {
+		py.TracebackDump(err)
+		log.Fatal(err)
+	}
+	fmt.Println(module.Globals["total"]) // 285
+}
+```
+
+The [embedding example](examples/embedding) shows how a script uses Go functions and
+types, and the [multi-context example](examples/multi-context) how to run many scripts at
+the same time.
+
+There is also a command, which runs a file, or starts the interactive mode without one:
 
     go install github.com/donseba/gpython@latest
-
-## Objectives
-
-gpython started as an experiment to investigate how hard
-porting Python to Go might be.  It turns out that all those C modules
-are a significant barrier to making gpython a complete replacement
-to CPython.  
-
-However, to those who want to embed a highly popular and known language
-into their Go application, gpython could be a great choice over less
-capable (or lesser known) alternatives.
-
-## Status
-
-gpython currently:
- - Parses Python 3.4 and much of what came later. `async` and `await` are keywords, so
-   code of Python 3.4 that uses them as names does not work
- - Runs Python 3 for the modules that are currently supported
- - Supports concurrent multi-interpreter ("multi-context") execution
-
-Most scripts take about two to four times as long as with CPython. Modules that are
-written in Go, such as `json` and `re`, are about as fast. A [π computation test](https://github.com/donseba/gpython/tree/main/examples/pi_chudnovsky_bs.py)
-runs quicker under gpython, as the Go long integer primitives are likely faster than the
-Python ones. `go test -bench Scripts ./stdlib` measures the speed.
-
-@ncw started gpython in 2013 and work on is sporadic. If you or someone
-you know would be interested to take it futher, it would be much appreciated.
+    gpython script.py
 
 ## Running scripts of others
 
@@ -153,31 +157,26 @@ Not supported:
   * `UserDict`, `UserList`, `singledispatchmethod` and `RegexFlag`
   * the same random numbers as CPython after `random.seed()`
 
-## Getting Started
+## Speed
 
-The [embedding example](https://github.com/donseba/gpython/tree/main/examples/embedding) demonstrates how to
-easily embed and invoke gpython from any Go application.
+Most scripts take about two to four times as long as with CPython. Modules that are
+written in Go, such as `json` and `re`, are about as fast. Calculations with very large
+numbers, such as [the digits of π](examples/pi_chudnovsky_bs.py), are faster than with
+CPython. `go test -bench Scripts ./stdlib` measures the speed.
 
-Of interest, gpython is able to run multiple interpreter instances simultaneously,
-allowing you to embed gpython naturally into your Go application.  This makes it
-possible to use gpython in a server situation where complete interpreter 
-independence is paramount.  See this in action in the [multi-context example](https://github.com/donseba/gpython/tree/main/examples/multi-context).
- 
-If you are looking to get involved, a light and easy place to start is adding more convenience functions to [py/util.go](https://github.com/donseba/gpython/tree/main/py/util.go).  See [notes.txt](https://github.com/donseba/gpython/blob/main/notes.txt) for bigger ideas.
+## Contributing
 
-
-## Other Projects of Interest
-
-  * [grumpy](https://github.com/grumpyhome/grumpy) - a python to go transpiler
-
-## Community
-
-You can chat with the go-python community (or which gpython is part)
-at [go-python@googlegroups.com](https://groups.google.com/forum/#!forum/go-python)
-or on the [Gophers Slack](https://gophers.slack.com/) in the `#go-python` channel.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a bug, and how to change and test
+the code.
 
 ## License
 
-This is licensed under the [BSD 3-Clause license](LICENSE), however it contains code which
-was ported fairly directly from the CPython source code under
-the [PSF LICENSE](https://github.com/python/cpython/blob/main/LICENSE).
+gpython has the [BSD 3-Clause license](LICENSE). Nick Craig-Wood started it in 2013, and
+the go-python authors made most of it.
+
+Some parts come from other projects, and keep their own license:
+
+  * the code, grammar and texts that were ported from CPython:
+    [PSF license](third_party/python/LICENSE). They were translated to Go and changed
+  * `repl/web/wasm_exec.js` from Go: [BSD license](third_party/go/LICENSE)
+  * `ast/spark.py` by John Aycock: the license is in the file
