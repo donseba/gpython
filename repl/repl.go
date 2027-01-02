@@ -89,7 +89,7 @@ func (r *REPL) Run(line string) error {
 		// Detect that we should start a continuation line
 		// FIXME detect EOF properly!
 		errText := err.Error()
-		if strings.Contains(errText, "unexpected EOF while parsing") || strings.Contains(errText, "EOF while scanning triple-quoted string literal") {
+		if strings.Contains(errText, "unexpected EOF while parsing") || strings.Contains(errText, "unterminated triple-quoted string literal") {
 			stripped := strings.TrimSpace(toCompile)
 			isComment := len(stripped) > 0 && stripped[0] == '#'
 			if !isComment {
@@ -104,7 +104,7 @@ func (r *REPL) Run(line string) error {
 	r.term.SetPrompt(NormalPrompt)
 	r.previous = ""
 	if err != nil {
-		r.term.Print(fmt.Sprintf("Compile error: %v", err))
+		r.term.Print(fmt.Sprintf("Compile error:\n%v", err))
 		return nil
 	}
 	_, err = r.Context.RunCode(code, r.Module.Globals, r.Module.Globals, nil)

@@ -222,6 +222,29 @@ func opcodeStackEffect(opcode vm.OpCode, oparg uint32) int {
 		return -1
 	case vm.DELETE_DEREF:
 		return 0
+
+	case vm.MATCH_ENDS:
+		return -2
+	case vm.WITH_CLEANUP_START:
+		return 1
+	case vm.WITH_CLEANUP_FINISH:
+		return -2
+	case vm.BEFORE_ASYNC_WITH, vm.GET_ANEXT:
+		return 1
+	case vm.GET_AITER, vm.GET_AWAITABLE, vm.ASYNC_GEN_WRAP, vm.ASYNC_NEXT:
+		return 0
+	case vm.SETUP_ASYNC_WITH:
+		return 6
+	case vm.MATCH_START:
+		return 2
+	case vm.LOAD_SMALL_INT, vm.MATCH_SEQUENCE:
+		return 1
+	case vm.MATCH_CAPTURE:
+		return -2
+	case vm.MATCH_MAPPING:
+		return 0
+	case vm.MATCH_CLASS:
+		return -1
 	default:
 		panic("Unknown opcode in StackEffect")
 	}

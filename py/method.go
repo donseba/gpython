@@ -77,6 +77,11 @@ type Method struct {
 	self Object
 	// Whether the first argument is the object, for a method of a type such as str.lower
 	unbound bool
+	// Whether it is a method of str, int etc., or a function that only calculates with its
+	// arguments. These get the values of Go, see Native.
+	native bool
+	// Whether it is a method of object that needs the instance itself
+	ofObject bool
 }
 
 // Internal method types implemented within eval.go
@@ -108,6 +113,7 @@ func NewMethod(name string, method interface{}, flags int, doc string) (*Method,
 	switch method.(type) {
 	case func(self Object, args Tuple) (Object, error):
 	case func(self Object, args Tuple, kwargs StringDict) (Object, error):
+	case func(self Object, args Tuple, keywords Keywords) (Object, error):
 	case func(Object) (Object, error):
 	case func(Object, Object) (Object, error):
 	case InternalMethod:
@@ -152,14 +158,29 @@ func (m *Method) wrongType(err *error) {
 	*err = ExceptionNewf(TypeError, "%s() got a value of the wrong type", m.Name)
 }
 
+// nativeCall returns the object and the arguments as the Go function needs them, when they
+// are instances of a class that is based on a type of Go.
+func (m *Method) nativeCall(self Object, args Tuple) (Object, Tuple) {
+	if t, ok := self.(*Type); ok && t.value != nil && !m.ofObject {
+		self = t.value
+	}
+	if m.native {
+		args = nativeArgs(args)
+	}
+	return self, args
+}
+
 // Call the method with the given arguments
 func (m *Method) Call(self Object, args Tuple) (res Object, err error) {
+	self, args = m.nativeCall(self, args)
 	defer m.wrongType(&err)
 	switch f := m.method.(type) {
 	case func(self Object, args Tuple) (Object, error):
 		return f(self, args)
 	case func(self Object, args Tuple, kwargs StringDict) (Object, error):
 		return f(self, args, NewStringDict())
+	case func(self Object, args Tuple, keywords Keywords) (Object, error):
+		return f(self, args, Keywords{})
 	case func(Object) (Object, error):
 		if len(args) != 0 {
 			return nil, ExceptionNewf(TypeError, "%s() takes no arguments (%d given)", m.Name, len(args))
@@ -179,10 +200,21 @@ func (m *Method) CallWithKeywords(self Object, args Tuple, kwargs StringDict) (r
 	if len(kwargs) == 0 {
 		return m.Call(self, args)
 	}
+	self, args = m.nativeCall(self, args)
+	if m.native {
+		for name, value := range kwargs {
+			if native := Native(value); !Is(native, value) {
+				kwargs = kwargs.Copy()
+				kwargs[name] = native
+			}
+		}
+	}
 	defer m.wrongType(&err)
 	switch f := m.method.(type) {
 	case func(self Object, args Tuple, kwargs StringDict) (Object, error):
 		return f(self, args, kwargs)
+	case func(self Object, args Tuple, keywords Keywords) (Object, error):
+		return f(self, args, KeywordsOf(kwargs))
 	case func(self Object, args Tuple) (Object, error),
 		func(Object) (Object, error),
 		func(Object, Object) (Object, error):
@@ -246,8 +278,12 @@ func newBoundMethod(self Object, name string, fn interface{}) (Object, error) {
 	// M__get__(instance, owner Object) (Object, error)
 	case func(Object, Object) (Object, error):
 		m.method = func(_ Object, args Tuple) (Object, error) {
-			var a, b Object
-			err := UnpackTuple(args, nil, name, 2, 2, &a, &b)
+			var a, b Object = nil, None
+			least := 2
+			if name == "__pow__" {
+				least = 1 // the modulus can be left out
+			}
+			err := UnpackTuple(args, nil, name, least, 2, &a, &b)
 			if err != nil {
 				return nil, err
 			}

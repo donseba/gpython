@@ -30,6 +30,7 @@ import (
 	_ "github.com/donseba/gpython/stdlib/json"
 	_ "github.com/donseba/gpython/stdlib/math"
 	_ "github.com/donseba/gpython/stdlib/os"
+	_ "github.com/donseba/gpython/stdlib/pure"
 	_ "github.com/donseba/gpython/stdlib/random"
 	_ "github.com/donseba/gpython/stdlib/re"
 	_ "github.com/donseba/gpython/stdlib/string"
@@ -115,15 +116,15 @@ func (ctx *context) Limits() *py.Limits {
 
 // CheckImport implements py.ImportChecker
 func (ctx *context) CheckImport(name string) error {
-	if !ctx.opts.Restricted || ctx.loading > 0 {
+	if !ctx.opts.Restricted || ctx.loading > 0 || name == "__future__" {
 		return nil
 	}
 	for _, module := range ctx.opts.Modules {
-		if module == name && py.GetModuleImpl(name) != nil {
+		if (module == name || strings.HasPrefix(name, module+".")) && py.GetModuleImpl(name) != nil {
 			return nil
 		}
 	}
-	return py.ExceptionNewf(py.ImportError, "No module named '%s'", name)
+	return py.NewModuleNotFound(name, "")
 }
 
 // ModuleInit digests a ModuleImpl, compiling and marshalling as needed, creating a new Module instance in this Context.

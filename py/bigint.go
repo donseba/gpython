@@ -14,7 +14,7 @@ import (
 
 type BigInt big.Int
 
-var BigIntType = NewType("bigint", "Holds large integers")
+var BigIntType = NewType("int", "Holds large integers")
 
 // Type of this BigInt object
 func (o *BigInt) Type() *Type {
@@ -273,22 +273,22 @@ func (a *BigInt) M__ifloordiv__(other Object) (Object, error) {
 
 func (a *BigInt) M__mod__(other Object) (Object, error) {
 	_, result, err := a.M__divmod__(other)
-	return result, err
+	return result, moduloError(err)
 }
 
 func (a *BigInt) M__rmod__(other Object) (Object, error) {
 	_, result, err := a.M__rdivmod__(other)
-	return result, err
+	return result, moduloError(err)
 }
 
 func (a *BigInt) M__imod__(other Object) (Object, error) {
 	_, result, err := a.M__divmod__(other)
-	return result, err
+	return result, moduloError(err)
 }
 
 func (a *BigInt) divMod(b *BigInt) (Object, Object, error) {
 	if (*big.Int)(b).Sign() == 0 {
-		return nil, nil, divisionByZero
+		return nil, nil, floorByZero
 	}
 	r := new(big.Int)
 	q := new(big.Int)

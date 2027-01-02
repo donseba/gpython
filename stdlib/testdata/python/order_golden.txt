@@ -1,0 +1,36 @@
+{'b': 1, 'a': 2} {'b': 1, 'a': 2} {'x': 1, 'z': 1, 'b': 2} {'q': 1, 'b': 2, 'a': 3} {'z': 1, 'c': 2, 'a': 1}
+(1, (2,), 3, {'q': 1, 'b': 2}, {'z': 1, 'y': 3, 'a': (2,), 'k': {'q': 1, 'b': 2}})
+{'z': 1, 'a': 2, 'k': {'y': 1, 'b': 2}} {'n': 1, 'b': 2} {'r': 1, 'a': 2} {'r': 1, 'a': 2} True <class 'dict'>
+{'a': 2, 'k': {'y': 1, 'b': 2}, 'b': 3, 'z': 4} ['a', 'k', 'b', 'z'] {"a": 2, "k": {"y": 1, "b": 2}, "b": 3, "z": 4} 4 True {'a': 2, 'k': {'y': 1, 'b': 2}, 'b': 3, 'z': 4} {'a': 2, 'k': {'y': 1, 'b': 2}, 'b': 3, 'z': 4, 'o': 1}
+5 2 {'k': {'y': 1, 'b': 2}, 'b': 3, 'z': 4, 'new': 5, 'y': 1, 'c': 2} {'k': {'y': 1, 'b': 2}, 'b': 3, 'z': 4, 'new': 5, 'y': 1, 'c': 2} {'k': {'y': 1, 'b': 2}, 'b': 3, 'z': 4, 'new': 5, 'y': 1, 'c': 2}
+AttributeError 'A' object has no attribute 'a'
+{'z': 1, 'a': 2, 'k': {}}
+{'z': 1, 'a': 2, 'k': {}, 'q': 1} {'z': 1, 'a': 2, 'k': {}, 'r': 1}
+{'z': 1, 'a': 2, 'k': {}, 'q': 1, 'z2': 1} {'z': 1, 'a': 2, 'k': {}, 'q': 1}
+['zz', 'm', 'aa', 'c', 's']
+{'y': 1, 'b': 2}
+{'y': 1, 'b': 2}
+{'y': 1, 'b': 2}
+{'y': 1, 'b': 2}
+{'z': 1, 'a': 2} 1
+{'z': 1, 'a': 2}
+{'z': 1, 'a': 2} {'m': 1, 'z': 1, 'a': 2} {'u': 1, 'b': 2} OrderedDict({'z': 1, 'a': 2}) Counter({'z': 1, 'a': 1}) defaultdict(<class 'int'>, {'z': 1, 'a': 2})
+{'z': 1, 'a': 2}
+Counter({'z': 1, 'y': 1, 'a': 1})
+{'z': 1, 'a': 2, 'y': 1, 'b': 2} {'z': 1, 'a': 2}
+{'z': 1, 'a': 2} dict_keys(['__wrapped__'])
+{'z': 1, 'a': 2}
+['a', 'i', 'z']
+TypeError keywords must be strings
+TypeError __main__.f() got multiple values for keyword argument 'a'
+TypeError g() got multiple values for argument 'z'
+TypeError h() got an unexpected keyword argument 'x'
+TypeError g() missing 1 required positional argument: 'z'
+{'a': 1, 1: 2}
+{'y': 1, 'b': 2} P(y=2, b=5)
+namespace(z=1, a=2)
+{'v': 1, 'a': 2} 1
+['zz', 'aa']
+['z', 'a']
+{'zz': 1, 'aa': 2}
+{'z': 1, 'a': 2} {'z': 1, 'a': 2}

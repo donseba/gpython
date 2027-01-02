@@ -27,6 +27,26 @@ func init() {
 			"defaultdict": py.DefaultDictType,
 			"deque":       py.DequeType,
 		},
+		Methods: []*py.Method{
+			py.MustNewMethod("_itemgetter", itemGetter, 0, "_itemgetter(i) -> a function that returns item i of a tuple"),
+		},
 		CodeSrc: source,
 	})
+}
+
+func itemGetter(self, index py.Object) (py.Object, error) {
+	i, err := py.IndexInt(index)
+	if err != nil {
+		return nil, err
+	}
+	return py.NewMethod("itemgetter", func(self, value py.Object) (py.Object, error) {
+		items, ok := py.TupleItems(value)
+		if !ok {
+			return nil, py.ExceptionNewf(py.TypeError, "descriptor for index '%d' for tuple subclasses doesn't apply to '%s' object", i, value.Type().Name)
+		}
+		if i < 0 || i >= len(items) {
+			return nil, py.ExceptionNewf(py.IndexError, "tuple index out of range")
+		}
+		return items[i], nil
+	}, 0, "")
 }

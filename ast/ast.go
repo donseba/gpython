@@ -276,15 +276,18 @@ func (o *StmtBase) stmtNode() {}
 
 type FunctionDef struct {
 	StmtBase
+	private       Identifier // the name in the class around it
 	Name          Identifier
 	Args          *Arguments
 	Body          []Stmt
 	DecoratorList []Expr
 	Returns       Expr
+	Async         bool // async def
 }
 
 type ClassDef struct {
 	StmtBase
+	private       Identifier // the name in the class around it
 	Name          Identifier
 	Bases         []Expr
 	Keywords      []*Keyword
@@ -331,6 +334,7 @@ type For struct {
 	Iter   Expr
 	Body   []Stmt
 	Orelse []Stmt
+	Async  bool // async for
 }
 
 type While struct {
@@ -351,6 +355,7 @@ type With struct {
 	StmtBase
 	Items []*WithItem
 	Body  []Stmt
+	Async bool // async with
 }
 
 type Raise struct {
@@ -659,6 +664,7 @@ type Comprehension struct {
 	Target Expr
 	Iter   Expr
 	Ifs    []Expr
+	Async  bool // async for
 }
 
 // ------------------------------------------------------------
@@ -675,6 +681,7 @@ type ExceptHandler struct {
 type Arguments struct {
 	Pos
 	Args       []*Arg
+	Posonly    int // how many of Args are before the / in def f(a, /, b)
 	Vararg     *Arg
 	Kwonlyargs []*Arg
 	KwDefaults []Expr

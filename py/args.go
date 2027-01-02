@@ -429,6 +429,9 @@ func ParseTupleAndKeywords(args Tuple, kwargs StringDict, format string, kwlist 
 				goto found
 			}
 		}
+		if name == "print" {
+			return ExceptionNewf(TypeError, "'%s' is an invalid keyword argument for print()", kwargName)
+		}
 		return ExceptionNewf(TypeError, "%s() got an unexpected keyword argument '%s'", name, kwargName)
 	found:
 	}
@@ -462,6 +465,9 @@ func ParseTupleAndKeywords(args Tuple, kwargs StringDict, format string, kwlist 
 		}
 
 		result := results[i]
+		if op.code != 'O' {
+			arg = Native(arg)
+		}
 		switch op.code {
 		case 'O':
 			*result = arg

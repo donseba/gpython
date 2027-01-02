@@ -78,7 +78,7 @@ func (t Tuple) M__getitem__(key Object) (Object, error) {
 		}
 		return newTuple, nil
 	}
-	i, err := IndexIntCheck(key, len(t))
+	i, err := itemIndex(key, len(t), "tuple")
 	if err != nil {
 		return nil, err
 	}
@@ -198,15 +198,15 @@ var _ I__ne__ = Tuple(nil)
 
 var _ richComparison = Tuple(nil)
 
-// TupleItems returns the values of a tuple, or of an instance of a class that is made
-// with collections.namedtuple.
+// TupleItems returns the values of a tuple, or of an instance of a class that is based on
+// tuple, such as a namedtuple.
 func TupleItems(v Object) (Tuple, bool) {
 	switch x := v.(type) {
 	case Tuple:
 		return x, true
 	case *Type:
 		if x.IsInstance() {
-			if items, ok := x.Dict["_items"].(Tuple); ok && x.Type().Lookup("_fields") != nil {
+			if items, ok := x.value.(Tuple); ok {
 				return items, true
 			}
 		}

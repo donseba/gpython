@@ -210,7 +210,7 @@ func (l *Limits) allocTimes(size, count int64) error {
 
 // sizeOf returns about how many bytes the content of a value takes.
 func sizeOf(v Object) int64 {
-	switch x := v.(type) {
+	switch x := Native(v).(type) {
 	case String:
 		return int64(len(x))
 	case Bytes:
@@ -236,7 +236,7 @@ func sizeOf(v Object) int64 {
 }
 
 func intBits(v Object) (int64, bool) {
-	switch x := v.(type) {
+	switch x := Native(v).(type) {
 	case Bool:
 		return 1, true
 	case Int:
@@ -272,6 +272,7 @@ func (l *Limits) Add(a, b Object) error {
 	if !l.limitsMemory() {
 		return nil
 	}
+	a, b = Native(a), Native(b)
 	return l.Alloc(sizeOf(a) + sizeOf(b))
 }
 
@@ -288,6 +289,7 @@ func (l *Limits) Mul(a, b Object) error {
 	if !l.limitsMemory() {
 		return nil
 	}
+	a, b = Native(a), Native(b)
 	aBits, aInt := intBits(a)
 	bBits, bInt := intBits(b)
 	switch {
@@ -313,6 +315,7 @@ func (l *Limits) Pow(a, b Object) error {
 	if !l.limitsMemory() {
 		return nil
 	}
+	a, b = Native(a), Native(b)
 	aBits, ok := intBits(a)
 	if !ok || aBits <= 1 {
 		return nil
@@ -341,6 +344,7 @@ func (l *Limits) powMod(b, m Object) error {
 	if !l.limitsMemory() {
 		return nil
 	}
+	b, m = Native(b), Native(m)
 	bBits, bInt := intBits(b)
 	mBits, mInt := intBits(m)
 	if !bInt || !mInt {
@@ -358,6 +362,7 @@ func (l *Limits) Lshift(a, b Object) error {
 	if !l.limitsMemory() {
 		return nil
 	}
+	a, b = Native(a), Native(b)
 	bits, ok := intBits(a)
 	if !ok || bits == 0 {
 		return nil
@@ -397,6 +402,7 @@ func (l *Limits) Call(fn Object, args Tuple, kwargs StringDict) error {
 			}
 		}
 	}
+	args = nativeArgs(args)
 	switch f := fn.(type) {
 	case *BoundMethod:
 		if method, ok := f.Method.(*Method); ok {
@@ -406,6 +412,9 @@ func (l *Limits) Call(fn Object, args Tuple, kwargs StringDict) error {
 	case *Type:
 		if err := l.Alloc(entrySize); err != nil || len(args) != 1 {
 			return err
+		}
+		if f.native != nil {
+			f = f.native
 		}
 		if n, ok := args[0].(Int); ok && f == BytesType {
 			return l.Alloc(int64(n))
@@ -450,6 +459,8 @@ func (l *Limits) Call(fn Object, args Tuple, kwargs StringDict) error {
 			}
 		case "sorted":
 			return l.Alloc(sizeOf(args[0]))
+		case "reversed":
+			return l.reversed(args[0])
 		case "sum":
 			if len(args) == 2 {
 				// Adding lists or strings copies them every time.
@@ -478,7 +489,28 @@ func sizeArgument(method string, args Tuple, kwargs StringDict) Tuple {
 	return Tuple{kwargs[name]}
 }
 
+// reversed counts the items that reversed() copies.
+func (l *Limits) reversed(v Object) error {
+	switch x := Native(v).(type) {
+	case String:
+		return l.allocTimes(objectSize, int64(len(x)))
+	case Mapping, *DictView:
+		return l.Alloc(sizeOf(x))
+	}
+	return nil
+}
+
 func (l *Limits) callMethod(self Object, name string, args Tuple) error {
+	self, args = Native(self), nativeArgs(args)
+	if name == "__reversed__" {
+		return l.reversed(self)
+	}
+	if name == "__init__" && isContainer(self) && len(args) > 0 {
+		if _, ok := self.(*List); ok {
+			return l.Alloc(sizeOf(args[0]))
+		}
+		return l.allocItems(args[:1])
+	}
 	if len(args) == 1 {
 		switch name {
 		case "__add__", "__iadd__":
@@ -593,6 +625,7 @@ func (l *Limits) Combine(a, b Object, inplace bool) error {
 	if !l.limitsMemory() {
 		return nil
 	}
+	a, b = Native(a), Native(b)
 	switch a.(type) {
 	case *Set, Mapping:
 		if inplace {
@@ -732,7 +765,7 @@ func (l *Limits) Result(fn Object, args Tuple, res Object) error {
 	}
 	switch f := fn.(type) {
 	case *Type:
-		if !f.IsSubtype(DictType) && f != SetType && f != FrozenSetType && f != DequeType {
+		if !f.IsSubtype(DictType) && !f.IsSubtype(SetType) && !f.IsSubtype(FrozenSetType) && !f.IsSubtype(DequeType) {
 			return nil
 		}
 	case *BoundMethod:
@@ -759,6 +792,9 @@ func (l *Limits) Generator() error { return l.Alloc(generatorSize) }
 
 // Entry counts the memory of an item that is added to a dict or set.
 func (l *Limits) Entry() error { return l.Alloc(entrySize) }
+
+// Entries counts the memory of a number of items in a new dict or set.
+func (l *Limits) Entries(count int) error { return l.Alloc(int64(count) * entrySize) }
 
 // Unwatch is for an iterator that is used by a loop in the script, which is
 // checked by itself.

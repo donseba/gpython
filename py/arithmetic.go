@@ -10,6 +10,14 @@ package py
 // Will raise TypeError if Neg can't be run on this object
 func Neg(a Object) (Object, error) {
 
+	if isSubclassed(a) {
+		return subclassUnary(a, "__neg__", nativeNeg)
+	}
+	return nativeNeg(a)
+}
+
+// nativeNeg is Neg without the special methods of a class that is based on a type of Go
+func nativeNeg(a Object) (Object, error) {
 	if A, ok := a.(I__neg__); ok {
 		res, err := A.M__neg__()
 		if err != nil {
@@ -24,7 +32,7 @@ func Neg(a Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for -: '%s'", a.Type().Name)
+	return nil, ExceptionNewf(TypeError, "bad operand type for unary -: '%s'", a.Type().Name)
 }
 
 // Pos the python Object returning an Object
@@ -32,6 +40,14 @@ func Neg(a Object) (Object, error) {
 // Will raise TypeError if Pos can't be run on this object
 func Pos(a Object) (Object, error) {
 
+	if isSubclassed(a) {
+		return subclassUnary(a, "__pos__", nativePos)
+	}
+	return nativePos(a)
+}
+
+// nativePos is Pos without the special methods of a class that is based on a type of Go
+func nativePos(a Object) (Object, error) {
 	if A, ok := a.(I__pos__); ok {
 		res, err := A.M__pos__()
 		if err != nil {
@@ -46,7 +62,7 @@ func Pos(a Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for +: '%s'", a.Type().Name)
+	return nil, ExceptionNewf(TypeError, "bad operand type for unary +: '%s'", a.Type().Name)
 }
 
 // Abs the python Object returning an Object
@@ -54,6 +70,14 @@ func Pos(a Object) (Object, error) {
 // Will raise TypeError if Abs can't be run on this object
 func Abs(a Object) (Object, error) {
 
+	if isSubclassed(a) {
+		return subclassUnary(a, "__abs__", nativeAbs)
+	}
+	return nativeAbs(a)
+}
+
+// nativeAbs is Abs without the special methods of a class that is based on a type of Go
+func nativeAbs(a Object) (Object, error) {
 	if A, ok := a.(I__abs__); ok {
 		res, err := A.M__abs__()
 		if err != nil {
@@ -68,7 +92,7 @@ func Abs(a Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for abs: '%s'", a.Type().Name)
+	return nil, ExceptionNewf(TypeError, "bad operand type for abs(): '%s'", a.Type().Name)
 }
 
 // Invert the python Object returning an Object
@@ -76,6 +100,14 @@ func Abs(a Object) (Object, error) {
 // Will raise TypeError if Invert can't be run on this object
 func Invert(a Object) (Object, error) {
 
+	if isSubclassed(a) {
+		return subclassUnary(a, "__invert__", nativeInvert)
+	}
+	return nativeInvert(a)
+}
+
+// nativeInvert is Invert without the special methods of a class that is based on a type of Go
+func nativeInvert(a Object) (Object, error) {
 	if A, ok := a.(I__invert__); ok {
 		res, err := A.M__invert__()
 		if err != nil {
@@ -90,7 +122,7 @@ func Invert(a Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for ~: '%s'", a.Type().Name)
+	return nil, ExceptionNewf(TypeError, "bad operand type for unary ~: '%s'", a.Type().Name)
 }
 
 // MakeComplex the python Object returning an Object
@@ -102,6 +134,14 @@ func MakeComplex(a Object) (Object, error) {
 		return a, nil
 	}
 
+	if isSubclassed(a) {
+		return subclassUnary(a, "__complex__", nativeMakeComplex)
+	}
+	return nativeMakeComplex(a)
+}
+
+// nativeMakeComplex is MakeComplex without the special methods of a class that is based on a type of Go
+func nativeMakeComplex(a Object) (Object, error) {
 	if A, ok := a.(I__complex__); ok {
 		res, err := A.M__complex__()
 		if err != nil {
@@ -116,7 +156,7 @@ func MakeComplex(a Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for complex: '%s'", a.Type().Name)
+	return nil, ExceptionNewf(TypeError, "complex() first argument must be a string or a number, not '%s'", a.Type().Name)
 }
 
 // MakeInt the python Object returning an Object
@@ -128,6 +168,14 @@ func MakeInt(a Object) (Object, error) {
 		return a, nil
 	}
 
+	if isSubclassed(a) {
+		return subclassUnary(a, "__int__", nativeMakeInt)
+	}
+	return nativeMakeInt(a)
+}
+
+// nativeMakeInt is MakeInt without the special methods of a class that is based on a type of Go
+func nativeMakeInt(a Object) (Object, error) {
 	if A, ok := a.(I__int__); ok {
 		res, err := A.M__int__()
 		if err != nil {
@@ -142,7 +190,7 @@ func MakeInt(a Object) (Object, error) {
 		}
 	}
 
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for int: '%s'", a.Type().Name)
+	return nil, ExceptionNewf(TypeError, "int() argument must be a string, a bytes-like object or a real number, not '%s'", a.Type().Name)
 }
 
 // MakeFloat the python Object returning an Object
@@ -154,6 +202,14 @@ func MakeFloat(a Object) (Object, error) {
 		return a, nil
 	}
 
+	if isSubclassed(a) {
+		return subclassUnary(a, "__float__", nativeMakeFloat)
+	}
+	return nativeMakeFloat(a)
+}
+
+// nativeMakeFloat is MakeFloat without the special methods of a class that is based on a type of Go
+func nativeMakeFloat(a Object) (Object, error) {
 	if A, ok := a.(I__float__); ok {
 		res, err := A.M__float__()
 		if err != nil {
@@ -187,6 +243,14 @@ func MakeFloat(a Object) (Object, error) {
 //
 // Will raise TypeError if can't be add can't be run on these objects
 func Add(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__add__", "__radd__", nativeAdd)
+	}
+	return nativeAdd(a, b)
+}
+
+// nativeAdd is Add without the special methods of a class that is based on a type of Go
+func nativeAdd(a, b Object) (Object, error) {
 	// Try using a to add
 	if A, ok := a.(I__add__); ok {
 		res, err := A.M__add__(b)
@@ -216,11 +280,18 @@ func Add(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for +: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("+", a, b)
 }
 
 // Inplace add
 func IAdd(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__iadd__", inplaceAdd, Add)
+	}
+	return inplaceAdd(a, b)
+}
+
+func inplaceAdd(a, b Object) (Object, error) {
 	if A, ok := a.(I__iadd__); ok {
 		res, err := A.M__iadd__(b)
 		if err != nil {
@@ -234,13 +305,25 @@ func IAdd(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Add(a, b)
+	res, err := Add(a, b)
+	if err != nil {
+		err = inplaceError(err, "+")
+	}
+	return res, err
 }
 
 // Sub two python objects together returning an Object
 //
 // Will raise TypeError if can't be sub can't be run on these objects
 func Sub(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__sub__", "__rsub__", nativeSub)
+	}
+	return nativeSub(a, b)
+}
+
+// nativeSub is Sub without the special methods of a class that is based on a type of Go
+func nativeSub(a, b Object) (Object, error) {
 	// Try using a to sub
 	if A, ok := a.(I__sub__); ok {
 		res, err := A.M__sub__(b)
@@ -270,11 +353,18 @@ func Sub(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for -: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("-", a, b)
 }
 
 // Inplace sub
 func ISub(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__isub__", inplaceSub, Sub)
+	}
+	return inplaceSub(a, b)
+}
+
+func inplaceSub(a, b Object) (Object, error) {
 	if A, ok := a.(I__isub__); ok {
 		res, err := A.M__isub__(b)
 		if err != nil {
@@ -288,13 +378,25 @@ func ISub(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Sub(a, b)
+	res, err := Sub(a, b)
+	if err != nil {
+		err = inplaceError(err, "-")
+	}
+	return res, err
 }
 
 // Mul two python objects together returning an Object
 //
 // Will raise TypeError if can't be mul can't be run on these objects
 func Mul(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__mul__", "__rmul__", nativeMul)
+	}
+	return nativeMul(a, b)
+}
+
+// nativeMul is Mul without the special methods of a class that is based on a type of Go
+func nativeMul(a, b Object) (Object, error) {
 	// Try using a to mul
 	if A, ok := a.(I__mul__); ok {
 		res, err := A.M__mul__(b)
@@ -324,11 +426,18 @@ func Mul(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for *: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("*", a, b)
 }
 
 // Inplace mul
 func IMul(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__imul__", inplaceMul, Mul)
+	}
+	return inplaceMul(a, b)
+}
+
+func inplaceMul(a, b Object) (Object, error) {
 	if A, ok := a.(I__imul__); ok {
 		res, err := A.M__imul__(b)
 		if err != nil {
@@ -342,13 +451,25 @@ func IMul(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Mul(a, b)
+	res, err := Mul(a, b)
+	if err != nil {
+		err = inplaceError(err, "*")
+	}
+	return res, err
 }
 
 // TrueDiv two python objects together returning an Object
 //
 // Will raise TypeError if can't be truediv can't be run on these objects
 func TrueDiv(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__truediv__", "__rtruediv__", nativeTrueDiv)
+	}
+	return nativeTrueDiv(a, b)
+}
+
+// nativeTrueDiv is TrueDiv without the special methods of a class that is based on a type of Go
+func nativeTrueDiv(a, b Object) (Object, error) {
 	// Try using a to truediv
 	if A, ok := a.(I__truediv__); ok {
 		res, err := A.M__truediv__(b)
@@ -378,11 +499,18 @@ func TrueDiv(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for /: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("/", a, b)
 }
 
 // Inplace truediv
 func ITrueDiv(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__itruediv__", inplaceTrueDiv, TrueDiv)
+	}
+	return inplaceTrueDiv(a, b)
+}
+
+func inplaceTrueDiv(a, b Object) (Object, error) {
 	if A, ok := a.(I__itruediv__); ok {
 		res, err := A.M__itruediv__(b)
 		if err != nil {
@@ -396,13 +524,25 @@ func ITrueDiv(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return TrueDiv(a, b)
+	res, err := TrueDiv(a, b)
+	if err != nil {
+		err = inplaceError(err, "/")
+	}
+	return res, err
 }
 
 // FloorDiv two python objects together returning an Object
 //
 // Will raise TypeError if can't be floordiv can't be run on these objects
 func FloorDiv(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__floordiv__", "__rfloordiv__", nativeFloorDiv)
+	}
+	return nativeFloorDiv(a, b)
+}
+
+// nativeFloorDiv is FloorDiv without the special methods of a class that is based on a type of Go
+func nativeFloorDiv(a, b Object) (Object, error) {
 	// Try using a to floordiv
 	if A, ok := a.(I__floordiv__); ok {
 		res, err := A.M__floordiv__(b)
@@ -432,11 +572,18 @@ func FloorDiv(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for //: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("//", a, b)
 }
 
 // Inplace floordiv
 func IFloorDiv(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__ifloordiv__", inplaceFloorDiv, FloorDiv)
+	}
+	return inplaceFloorDiv(a, b)
+}
+
+func inplaceFloorDiv(a, b Object) (Object, error) {
 	if A, ok := a.(I__ifloordiv__); ok {
 		res, err := A.M__ifloordiv__(b)
 		if err != nil {
@@ -450,13 +597,25 @@ func IFloorDiv(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return FloorDiv(a, b)
+	res, err := FloorDiv(a, b)
+	if err != nil {
+		err = inplaceError(err, "//")
+	}
+	return res, err
 }
 
 // Mod two python objects together returning an Object
 //
 // Will raise TypeError if can't be mod can't be run on these objects
 func Mod(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__mod__", "__rmod__", nativeMod)
+	}
+	return nativeMod(a, b)
+}
+
+// nativeMod is Mod without the special methods of a class that is based on a type of Go
+func nativeMod(a, b Object) (Object, error) {
 	// Try using a to mod
 	if A, ok := a.(I__mod__); ok {
 		res, err := A.M__mod__(b)
@@ -486,11 +645,18 @@ func Mod(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for %%: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("%%", a, b)
 }
 
 // Inplace mod
 func IMod(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__imod__", inplaceMod, Mod)
+	}
+	return inplaceMod(a, b)
+}
+
+func inplaceMod(a, b Object) (Object, error) {
 	if A, ok := a.(I__imod__); ok {
 		res, err := A.M__imod__(b)
 		if err != nil {
@@ -504,13 +670,25 @@ func IMod(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Mod(a, b)
+	res, err := Mod(a, b)
+	if err != nil {
+		err = inplaceError(err, "%%")
+	}
+	return res, err
 }
 
 // DivMod two python objects together returning an Object
 //
 // Will raise TypeError if can't be divmod can't be run on these objects
 func DivMod(a, b Object) (Object, Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return nativeDivMod(Native(a), Native(b))
+	}
+	return nativeDivMod(a, b)
+}
+
+// nativeDivMod is DivMod without the special methods of a class that is based on a type of Go
+func nativeDivMod(a, b Object) (Object, Object, error) {
 	// Try using a to divmod
 	if A, ok := a.(I__divmod__); ok {
 		res, res2, err := A.M__divmod__(b)
@@ -534,13 +712,21 @@ func DivMod(a, b Object) (Object, Object, error) {
 			}
 		}
 	}
-	return nil, nil, ExceptionNewf(TypeError, "unsupported operand type(s) for divmod: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, nil, operandError("divmod", a, b)
 }
 
 // Lshift two python objects together returning an Object
 //
 // Will raise TypeError if can't be lshift can't be run on these objects
 func Lshift(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__lshift__", "__rlshift__", nativeLshift)
+	}
+	return nativeLshift(a, b)
+}
+
+// nativeLshift is Lshift without the special methods of a class that is based on a type of Go
+func nativeLshift(a, b Object) (Object, error) {
 	// Try using a to lshift
 	if A, ok := a.(I__lshift__); ok {
 		res, err := A.M__lshift__(b)
@@ -570,11 +756,18 @@ func Lshift(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for <<: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("<<", a, b)
 }
 
 // Inplace lshift
 func ILshift(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__ilshift__", inplaceLshift, Lshift)
+	}
+	return inplaceLshift(a, b)
+}
+
+func inplaceLshift(a, b Object) (Object, error) {
 	if A, ok := a.(I__ilshift__); ok {
 		res, err := A.M__ilshift__(b)
 		if err != nil {
@@ -588,13 +781,25 @@ func ILshift(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Lshift(a, b)
+	res, err := Lshift(a, b)
+	if err != nil {
+		err = inplaceError(err, "<<")
+	}
+	return res, err
 }
 
 // Rshift two python objects together returning an Object
 //
 // Will raise TypeError if can't be rshift can't be run on these objects
 func Rshift(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__rshift__", "__rrshift__", nativeRshift)
+	}
+	return nativeRshift(a, b)
+}
+
+// nativeRshift is Rshift without the special methods of a class that is based on a type of Go
+func nativeRshift(a, b Object) (Object, error) {
 	// Try using a to rshift
 	if A, ok := a.(I__rshift__); ok {
 		res, err := A.M__rshift__(b)
@@ -624,11 +829,18 @@ func Rshift(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for >>: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError(">>", a, b)
 }
 
 // Inplace rshift
 func IRshift(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__irshift__", inplaceRshift, Rshift)
+	}
+	return inplaceRshift(a, b)
+}
+
+func inplaceRshift(a, b Object) (Object, error) {
 	if A, ok := a.(I__irshift__); ok {
 		res, err := A.M__irshift__(b)
 		if err != nil {
@@ -642,13 +854,25 @@ func IRshift(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Rshift(a, b)
+	res, err := Rshift(a, b)
+	if err != nil {
+		err = inplaceError(err, ">>")
+	}
+	return res, err
 }
 
 // And two python objects together returning an Object
 //
 // Will raise TypeError if can't be and can't be run on these objects
 func And(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__and__", "__rand__", nativeAnd)
+	}
+	return nativeAnd(a, b)
+}
+
+// nativeAnd is And without the special methods of a class that is based on a type of Go
+func nativeAnd(a, b Object) (Object, error) {
 	// Try using a to and
 	if A, ok := a.(I__and__); ok {
 		res, err := A.M__and__(b)
@@ -678,11 +902,18 @@ func And(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for &: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("&", a, b)
 }
 
 // Inplace and
 func IAnd(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__iand__", inplaceAnd, And)
+	}
+	return inplaceAnd(a, b)
+}
+
+func inplaceAnd(a, b Object) (Object, error) {
 	if A, ok := a.(I__iand__); ok {
 		res, err := A.M__iand__(b)
 		if err != nil {
@@ -696,13 +927,25 @@ func IAnd(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return And(a, b)
+	res, err := And(a, b)
+	if err != nil {
+		err = inplaceError(err, "&")
+	}
+	return res, err
 }
 
 // Xor two python objects together returning an Object
 //
 // Will raise TypeError if can't be xor can't be run on these objects
 func Xor(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__xor__", "__rxor__", nativeXor)
+	}
+	return nativeXor(a, b)
+}
+
+// nativeXor is Xor without the special methods of a class that is based on a type of Go
+func nativeXor(a, b Object) (Object, error) {
 	// Try using a to xor
 	if A, ok := a.(I__xor__); ok {
 		res, err := A.M__xor__(b)
@@ -732,11 +975,18 @@ func Xor(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for ^: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("^", a, b)
 }
 
 // Inplace xor
 func IXor(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__ixor__", inplaceXor, Xor)
+	}
+	return inplaceXor(a, b)
+}
+
+func inplaceXor(a, b Object) (Object, error) {
 	if A, ok := a.(I__ixor__); ok {
 		res, err := A.M__ixor__(b)
 		if err != nil {
@@ -750,13 +1000,25 @@ func IXor(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Xor(a, b)
+	res, err := Xor(a, b)
+	if err != nil {
+		err = inplaceError(err, "^")
+	}
+	return res, err
 }
 
 // Or two python objects together returning an Object
 //
 // Will raise TypeError if can't be or can't be run on these objects
 func Or(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__or__", "__ror__", nativeOr)
+	}
+	return nativeOr(a, b)
+}
+
+// nativeOr is Or without the special methods of a class that is based on a type of Go
+func nativeOr(a, b Object) (Object, error) {
 	// Try using a to or
 	if A, ok := a.(I__or__); ok {
 		res, err := A.M__or__(b)
@@ -786,11 +1048,21 @@ func Or(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for |: '%s' and '%s'", a.Type().Name, b.Type().Name)
+	if union, err := typeUnion(a, b); union != nil || err != nil {
+		return union, err
+	}
+	return nil, operandError("|", a, b)
 }
 
 // Inplace or
 func IOr(a, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassInplace(a, b, "__ior__", inplaceOr, Or)
+	}
+	return inplaceOr(a, b)
+}
+
+func inplaceOr(a, b Object) (Object, error) {
 	if A, ok := a.(I__ior__); ok {
 		res, err := A.M__ior__(b)
 		if err != nil {
@@ -804,7 +1076,11 @@ func IOr(a, b Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Or(a, b)
+	res, err := Or(a, b)
+	if err != nil {
+		err = inplaceError(err, "|")
+	}
+	return res, err
 }
 
 // Pow three python objects together returning an Object
@@ -813,6 +1089,19 @@ func IOr(a, b Object) (Object, error) {
 //
 // Will raise TypeError if can't be pow can't be run on these objects
 func Pow(a, b, c Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		if c != None {
+			return nativePow(Native(a), Native(b), Native(c))
+		}
+		return subclassBinary(a, b, "__pow__", "__rpow__", func(a, b Object) (Object, error) {
+			return nativePow(a, b, None)
+		})
+	}
+	return nativePow(a, b, c)
+}
+
+// nativePow is Pow without the special methods of a class that is based on a type of Go
+func nativePow(a, b, c Object) (Object, error) {
 	// Try using a to pow
 	if A, ok := a.(I__pow__); ok {
 		res, err := A.M__pow__(b, c)
@@ -845,11 +1134,18 @@ func Pow(a, b, c Object) (Object, error) {
 			return res, err
 		}
 	}
-	return nil, ExceptionNewf(TypeError, "unsupported operand type(s) for ** or pow(): '%s' and '%s'", a.Type().Name, b.Type().Name)
+	return nil, operandError("** or pow()", a, b)
 }
 
 // Inplace pow
 func IPow(a, b, c Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return Pow(a, b, c)
+	}
+	return inplacePow(a, b, c)
+}
+
+func inplacePow(a, b, c Object) (Object, error) {
 	if A, ok := a.(I__ipow__); ok {
 		res, err := A.M__ipow__(b, c)
 		if err != nil {
@@ -863,13 +1159,24 @@ func IPow(a, b, c Object) (Object, error) {
 			return res, err
 		}
 	}
-	return Pow(a, b, c)
+	res, err := Pow(a, b, c)
+	if err != nil {
+		err = inplaceError(err, "** or pow()")
+	}
+	return res, err
 }
 
 // Gt two python objects returning a boolean result
 //
 // Will raise TypeError if Gt can't be run on this object
 func Gt(a Object, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__gt__", "__lt__", nativeGt)
+	}
+	return nativeGt(a, b)
+}
+
+func nativeGt(a Object, b Object) (Object, error) {
 	// Try using a to gt
 	if A, ok := a.(I__gt__); ok {
 		res, err := A.M__gt__(b)
@@ -907,6 +1214,13 @@ func Gt(a Object, b Object) (Object, error) {
 //
 // Will raise TypeError if Ge can't be run on this object
 func Ge(a Object, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__ge__", "__le__", nativeGe)
+	}
+	return nativeGe(a, b)
+}
+
+func nativeGe(a Object, b Object) (Object, error) {
 	// Try using a to ge
 	if A, ok := a.(I__ge__); ok {
 		res, err := A.M__ge__(b)
@@ -944,6 +1258,13 @@ func Ge(a Object, b Object) (Object, error) {
 //
 // Will raise TypeError if Lt can't be run on this object
 func Lt(a Object, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__lt__", "__gt__", nativeLt)
+	}
+	return nativeLt(a, b)
+}
+
+func nativeLt(a Object, b Object) (Object, error) {
 	// Try using a to lt
 	if A, ok := a.(I__lt__); ok {
 		res, err := A.M__lt__(b)
@@ -981,6 +1302,13 @@ func Lt(a Object, b Object) (Object, error) {
 //
 // Will raise TypeError if Le can't be run on this object
 func Le(a Object, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__le__", "__ge__", nativeLe)
+	}
+	return nativeLe(a, b)
+}
+
+func nativeLe(a Object, b Object) (Object, error) {
 	// Try using a to le
 	if A, ok := a.(I__le__); ok {
 		res, err := A.M__le__(b)
@@ -1018,6 +1346,13 @@ func Le(a Object, b Object) (Object, error) {
 //
 // Will raise TypeError if Eq can't be run on this object
 func Eq(a Object, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__eq__", "__eq__", nativeEq)
+	}
+	return nativeEq(a, b)
+}
+
+func nativeEq(a Object, b Object) (Object, error) {
 	// Try using a to eq
 	if A, ok := a.(I__eq__); ok {
 		res, err := A.M__eq__(b)
@@ -1056,6 +1391,13 @@ func Eq(a Object, b Object) (Object, error) {
 //
 // Will raise TypeError if Ne can't be run on this object
 func Ne(a Object, b Object) (Object, error) {
+	if isSubclassed(a) || isSubclassed(b) {
+		return subclassBinary(a, b, "__ne__", "__ne__", nativeNe)
+	}
+	return nativeNe(a, b)
+}
+
+func nativeNe(a Object, b Object) (Object, error) {
 	// Try using a to ne
 	if A, ok := a.(I__ne__); ok {
 		res, err := A.M__ne__(b)

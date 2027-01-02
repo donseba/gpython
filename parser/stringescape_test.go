@@ -7,8 +7,6 @@ package parser
 import (
 	"bytes"
 	"testing"
-
-	"github.com/donseba/gpython/py"
 )
 
 func TestDecodeEscape(t *testing.T) {
@@ -21,7 +19,7 @@ func TestDecodeEscape(t *testing.T) {
 		// Stringmode tests
 		{``, ``, "", false},
 		{`Potato`, `Potato`, "", false},
-		{`Potato\`, ``, `Trailing \ in string`, false},
+		{`Potato\`, ``, `trailing \ in string`, false},
 		{`\Potato`, `\Potato`, "", false},
 		{`n\\`, `n\`, "", false},
 		{`\'x`, `'x`, "", false},
@@ -40,37 +38,37 @@ func TestDecodeEscape(t *testing.T) {
 		{`\777`, "\u01ff", "", false},
 		{`\1\12\123\1234`, "\001\012\123\123" + "4", "", false},
 		{`a\1a\12a\123a`, "a\001a\012a\123a", "", false},
-		{`\x`, "", `truncated \x escape at position 0`, false},
-		{`\x1`, "", `truncated \x escape at position 0`, false},
+		{`\x`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-1: truncated \xXX escape`, false},
+		{`\x1`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-2: truncated \xXX escape`, false},
 		{`\x11`, "\x11", "", false},
-		{`\xzz`, "", `invalid \x escape at position 0`, false},
+		{`\xzz`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-1: truncated \xXX escape`, false},
 		{`{\x11}`, "{\x11}", "", false},
 		{`\x01\x8a\xff`, "\x01\u008a\u00ff", "", false},
 		{`\x01\x8A\xFF`, "\x01\u008a\u00ff", "", false},
-		{`\u`, "", `truncated \u escape at position 0`, false},
-		{`\u1`, "", `truncated \u escape at position 0`, false},
-		{`\u12`, "", `truncated \u escape at position 0`, false},
-		{`z\u134`, "", `truncated \u escape at position 1`, false},
+		{`\u`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-1: truncated \uXXXX escape`, false},
+		{`\u1`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-2: truncated \uXXXX escape`, false},
+		{`\u12`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-3: truncated \uXXXX escape`, false},
+		{`z\u134`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 1-5: truncated \uXXXX escape`, false},
 		{`\u1234`, "\u1234", "", false},
-		{`z\uzzzz`, "", `invalid \u escape at position 1`, false},
+		{`z\uzzzz`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 1-2: truncated \uXXXX escape`, false},
 		{`{\u1234}`, "{\u1234}", "", false},
 		{`\U00000001\U0000018a\U000012ff`, "\U00000001\U0000018a\U000012ff", "", false},
 		{`\U00000001\U0000018A\U000012FF`, "\U00000001\U0000018a\U000012ff", "", false},
-		{`\U0000`, "", `truncated \U escape at position 0`, false},
-		{`\U00001`, "", `truncated \U escape at position 0`, false},
-		{`\U000012`, "", `truncated \U escape at position 0`, false},
-		{`z\U0000134`, "", `truncated \U escape at position 1`, false},
+		{`\U0000`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-5: truncated \UXXXXXXXX escape`, false},
+		{`\U00001`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-6: truncated \UXXXXXXXX escape`, false},
+		{`\U000012`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-7: truncated \UXXXXXXXX escape`, false},
+		{`z\U0000134`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 1-9: truncated \UXXXXXXXX escape`, false},
 		{`\U00001234`, "\U00001234", "", false},
-		{`z\Uzzzzzzzz`, "", `invalid \U escape at position 1`, false},
+		{`z\Uzzzzzzzz`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 1-2: truncated \UXXXXXXXX escape`, false},
 		{`{\U00001234}`, "{\U00001234}", "", false},
 		{`\U00000001\U0000018a\U000012ff`, "\U00000001\U0000018a\U000012ff", "", false},
 		{`\U00000001\U0000018A\U000012FF`, "\U00000001\U0000018a\U000012ff", "", false},
-		{`\N{potato}`, `\N{potato}`, "", false},
+		{`\N{potato}`, "", `(unicode error) 'unicodeescape' codec can't decode bytes in position 0-9: unknown Unicode character name`, false},
 
 		// Bytemode tests
 		{``, ``, "", true},
 		{`Potato`, `Potato`, "", true},
-		{`Potato\`, ``, `Trailing \ in string`, true},
+		{`Potato\`, ``, `trailing \ in string`, true},
 		{`\Potato`, `\Potato`, "", true},
 		{`n\\`, `n\`, "", true},
 		{`\'x`, `'x`, "", true},
@@ -89,10 +87,10 @@ func TestDecodeEscape(t *testing.T) {
 		{`\777`, "\xff", "", true},
 		{`\1\12\123\1234`, "\001\012\123\123" + "4", "", true},
 		{`a\1a\12a\123a`, "a\001a\012a\123a", "", true},
-		{`\x`, "", `truncated \x escape at position 0`, true},
-		{`\x1`, "", `truncated \x escape at position 0`, true},
+		{`\x`, "", `(value error) invalid \x escape at position 0`, true},
+		{`\x1`, "", `(value error) invalid \x escape at position 0`, true},
 		{`\x11`, "\x11", "", true},
-		{`\xzz`, "", `invalid \x escape at position 0`, true},
+		{`\xzz`, "", `(value error) invalid \x escape at position 0`, true},
 		{`{\x11}`, "{\x11}", "", true},
 		{`\x01\x8a\xff`, "\x01\x8a\xff", "", true},
 		{`\x01\x8A\xFF`, "\x01\x8a\xff", "", true},
@@ -122,10 +120,8 @@ func TestDecodeEscape(t *testing.T) {
 			if test.errString == "" {
 				t.Errorf("%q: not expecting error but got: %v", test.in, err)
 			} else {
-				exc := err.(*py.Exception)
-				args := exc.Args.(py.Tuple)
-				if string(args[0].(py.String)) != test.errString {
-					t.Errorf("%q: want error %q but got %q", test.in, test.errString, args[0])
+				if err.Error() != test.errString {
+					t.Errorf("%q: want error %q but got %q", test.in, test.errString, err)
 				}
 			}
 			continue

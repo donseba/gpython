@@ -1,0 +1,31 @@
+f(1) -> (1, 2, 3, (), 4, {})
+f(1,2,3,4,e=5,z=1) -> (1, 2, 3, (4,), 5, {'z': 1})
+f(1,a=2,b=3) -> (1, 2, 3, (), 4, {'a': 2, 'b': 3})
+f(1,c=5) -> (1, 2, 5, (), 4, {})
+g(1,2) -> (1, 2)
+g(1,b=2) -> TypeError g() got some positional-only arguments passed as keyword arguments: 'b'
+g(a=1,b=2) -> TypeError g() got some positional-only arguments passed as keyword arguments: 'a, b'
+g() -> TypeError g() missing 2 required positional arguments: 'a' and 'b'
+g(1) -> TypeError g() missing 1 required positional argument: 'b'
+g(1,2,3) -> TypeError g() takes 2 positional arguments but 3 were given
+h(1,k=2) -> (1, 2)
+h(1,2) -> TypeError h() takes 1 positional argument but 2 were given
+h(1) -> TypeError h() missing 1 required keyword-only argument: 'k'
+h(a=1,k=1) -> TypeError h() got some positional-only arguments passed as keyword arguments: 'a'
+(lambda a,/,b=1: (a,b))(1,b=3) -> (1, 3)
+(lambda a,/: a)(a=3) -> TypeError <lambda>() got some positional-only arguments passed as keyword arguments: 'a'
+(lambda *a,/: a)(3) -> SyntaxError / must be ahead of * 1 12
+def q(/, a): pass -> SyntaxError at least one argument must precede / 1 7
+def q(a,/,b,/): pass -> SyntaxError / may appear only once 1 13
+def q(*a,/): pass -> SyntaxError / must be ahead of * 1 10
+def q(a,*,/): pass -> SyntaxError / must be ahead of * 1 11
+def q(a=1,/,b): pass -> SyntaxError parameter without a default follows parameter with a default 1 13
+def q(a,/,a): pass -> SyntaxError duplicate argument 'a' in function definition 1 11
+def q(a,/,): pass -> None
+def q(a,/,**k): pass -> None
+def q(a,*,b,/): pass -> SyntaxError / must be ahead of * 1 13
+def q(a, b=1, /, c): pass -> SyntaxError parameter without a default follows parameter with a default 1 18
+def q(a:int,/,b:str='1')->int: pass -> None
+2 3 ('a', 'k')
+{'self': 1}
+A.n() got some positional-only arguments passed as keyword arguments: 'x'

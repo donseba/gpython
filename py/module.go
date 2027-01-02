@@ -146,6 +146,9 @@ func (store *ModuleStore) NewModule(ctx Context, impl *ModuleImpl) (*Module, err
 		methodInst := new(Method)
 		*methodInst = *method
 		methodInst.Module = m
+		if name == "builtins" && nativeFunctions[method.Name] || nativeModules[name] {
+			methodInst.native = true
+		}
 		m.Globals[method.Name] = methodInst
 	}
 	// Set some module globals

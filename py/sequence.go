@@ -6,9 +6,26 @@
 
 package py
 
+// scriptIterable is an instance of a class that is based on a type of Go, but that has
+// its own __iter__.
+type scriptIterable struct{ Object }
+
+// iterable returns the value of Go to take the items of, when v is an instance of a class
+// that is based on a type such as list, and does not have its own __iter__.
+func iterable(v Object) Object {
+	if !isSubclassed(v) {
+		return v
+	}
+	fn, native := dispatch(v, "__iter__")
+	if fn != nil {
+		return scriptIterable{v}
+	}
+	return native
+}
+
 // Converts a sequence object v into a Tuple
 func SequenceTuple(v Object) (Tuple, error) {
-	switch x := v.(type) {
+	switch x := iterable(v).(type) {
 	case Tuple:
 		return x, nil
 	case *List:
@@ -28,7 +45,7 @@ func SequenceTuple(v Object) (Tuple, error) {
 
 // Converts a sequence object v into a List
 func SequenceList(v Object) (*List, error) {
-	switch x := v.(type) {
+	switch x := iterable(v).(type) {
 	case Tuple:
 		return NewListFromItems(x), nil
 	case *List:
@@ -45,7 +62,7 @@ func SequenceList(v Object) (*List, error) {
 
 // Converts a sequence object v into a Set
 func SequenceSet(v Object) (*Set, error) {
-	switch x := v.(type) {
+	switch x := iterable(v).(type) {
 	case Tuple:
 		s := NewSet()
 		return s, s.Update(x)
@@ -94,7 +111,7 @@ func Iterate(obj Object, fn func(Object) bool) error {
 // when the iterator runs code of a script, which can go on without end.
 func iterate(obj Object, size int64, fn func(Object) bool) error {
 	// Some easy cases
-	switch x := obj.(type) {
+	switch x := iterable(obj).(type) {
 	case Tuple:
 		for _, item := range x {
 			if fn(item) {
@@ -170,8 +187,6 @@ func iteratorLimits(iterator Object) (*Limits, int64) {
 		return it.limits, objectSize
 	case *Enumerate:
 		return iteratorLimits(it.Iterable)
-	case *EnumerateIterator:
-		return iteratorLimits(it.Iterable)
 	case *Zip:
 		for _, inner := range it.itTuple {
 			if limits, counted := iteratorLimits(inner); limits != nil {
@@ -200,6 +215,22 @@ func Send(self, value Object) (Object, error) {
 
 // SequenceContains returns True if obj is in seq
 func SequenceContains(seq, obj Object) (found bool, err error) {
+	if isSubclassed(seq) {
+		fn, native := dispatch(seq, "__contains__")
+		if fn != nil {
+			res, err := call1(fn, seq, obj)
+			if err != nil {
+				return false, err
+			}
+			return ObjectIsTrue(res)
+		}
+		if native != seq {
+			return SequenceContains(native, obj)
+		}
+	}
+	if _, ok := seq.(String); ok {
+		obj = Native(obj)
+	}
 	if I, ok := seq.(I__contains__); ok {
 		result, err := I.M__contains__(obj)
 		if err != nil {
@@ -210,7 +241,10 @@ func SequenceContains(seq, obj Object) (found bool, err error) {
 		if err != nil {
 			return false, err
 		}
-		return result == True, nil
+		return ObjectIsTrue(result)
+	}
+	if !IsIterable(seq) {
+		return false, ExceptionNewf(TypeError, "argument of type '%s' is not iterable", seq.Type().Name)
 	}
 	var loopErr error
 	err = Iterate(seq, func(item Object) bool {
@@ -229,4 +263,13 @@ func SequenceContains(seq, obj Object) (found bool, err error) {
 		err = loopErr
 	}
 	return found, err
+}
+
+// IsIterable returns whether Iter can make an iterator of the object.
+func IsIterable(v Object) bool {
+	v = Native(v)
+	if _, ok := v.(I__iter__); ok {
+		return true
+	}
+	return special(v, "__iter__") != nil || special(v, "__getitem__") != nil
 }

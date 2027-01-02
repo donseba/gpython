@@ -661,8 +661,7 @@ Monotonic clock, cannot go backward.`
 // }
 
 func time_monotonic(self py.Object) (py.Object, error) {
-	// return pymonotonic(nil)
-	return nil, py.NotImplementedError
+	return py.Float(py.Monotonic()), nil
 }
 
 // func perf_counter(_Py_clock_info_t *info) py.Object {
@@ -685,8 +684,7 @@ const perf_counter_doc = `perf_counter() -> float
 Performance counter for benchmarking.`
 
 func time_perf_counter(self py.Object) (py.Object, error) {
-	// return perf_counter(nil)
-	return nil, py.NotImplementedError
+	return py.Float(py.Monotonic()), nil
 }
 
 // func py_process_time(_Py_clock_info_t *info) py.Object {

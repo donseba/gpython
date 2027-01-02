@@ -57,6 +57,12 @@ func walkAst(ast Ast, Visit func(Ast) bool, depth int) {
 		}
 	}
 
+	walkPatterns := func(patterns []Pattern) {
+		for _, pattern := range patterns {
+			walk(pattern)
+		}
+	}
+
 	// walkComprehensions walks all the comprehensions in the slice passed in
 	walkComprehensions := func(comprehensions []Comprehension) {
 		for _, comprehension := range comprehensions {
@@ -184,6 +190,49 @@ func walkAst(ast Ast, Visit func(Ast) bool, depth int) {
 		}
 		walkStmts(node.Body)
 
+	case *Match:
+		// Subject Expr
+		// Cases   []*MatchCase
+		walk(node.Subject)
+		for _, c := range node.Cases {
+			walk(c)
+		}
+
+	case *MatchCase:
+		// Pattern Pattern
+		// Guard   Expr
+		// Body    []Stmt
+		walk(node.Pattern)
+		walk(node.Guard)
+		walkStmts(node.Body)
+
+	// Patterns
+
+	case *MatchValue:
+		walk(node.Value)
+
+	case *MatchSingleton, *MatchStar:
+
+	case *MatchSequence:
+		walkPatterns(node.Patterns)
+
+	case *MatchMapping:
+		walkExprs(node.Keys)
+		walkPatterns(node.Patterns)
+
+	case *MatchClass:
+		walk(node.Cls)
+		walkPatterns(node.Patterns)
+		walkPatterns(node.KwdPatterns)
+
+	case *MatchAs:
+		if node.Pattern != nil {
+			walk(node.Pattern)
+		}
+
+	case *MatchOr:
+		walkPatterns(node.Patterns)
+
 	case *Raise:
 		// Exc   Expr
 		// Cause Expr
@@ -308,6 +357,9 @@ func walkAst(ast Ast, Visit func(Ast) bool, depth int) {
 		// Generators []Comprehension
 		walk(node.Elt)
 		walkComprehensions(node.Generators)
+
+	case *Await:
+		walk(node.Value)
 
 	case *Yield:
 		// Value Expr

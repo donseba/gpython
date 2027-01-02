@@ -144,7 +144,7 @@ func init() {
 		return out, updateMapping(out, d)
 	})
 	StringDictType.Dict["fromkeys"] = dictFromKeys
-	StringDictType.Dict["update"] = MustNewMethod("update", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+	StringDictType.Dict["update"] = MustNewMethod("update", func(self Object, args Tuple, keywords Keywords) (Object, error) {
 		d, ok := self.(Mapping)
 		if !ok {
 			return nil, ExceptionNewf(TypeError, "descriptor 'update' requires a 'dict' object")
@@ -157,7 +157,10 @@ func init() {
 				return nil, err
 			}
 		}
-		return None, updateMapping(d, kwargs)
+		if keywords.Len() == 0 {
+			return None, nil
+		}
+		return None, updateMapping(d, keywords.Dict())
 	}, 0, "update([other], **kwargs) -> add the items of other, a dict or (key, value) pairs")
 }
 
@@ -229,6 +232,9 @@ func updateMapping(d Mapping, from Object) error {
 	i := 0
 	err := iterate(from, entrySize, func(item Object) bool {
 		pair, err := SequenceTuple(item)
+		if err != nil && classOf(item) == nil {
+			err = ExceptionNewf(TypeError, "cannot convert dictionary update sequence element #%d to a sequence", i)
+		}
 		if err == nil && len(pair) != 2 {
 			err = ExceptionNewf(ValueError, "dictionary update sequence element #%d has length %d; 2 is required", i, len(pair))
 		}
@@ -282,9 +288,13 @@ type Dict struct {
 	count   int
 
 	// For the kinds of dict in dictkinds.go
-	class   *Type   // nil for a dict
+	class   *Type   // one of these kinds, nil for a dict
 	factory Object  // of a defaultdict
 	limits  *Limits // or nil, for a dict that makes values itself
+
+	object *subclassed // of a class of a script, or nil
+
+	attributes *Attributes // of the objects that got this dict as their __dict__
 }
 
 type dictEntry struct {
@@ -296,6 +306,9 @@ func NewDict() *Dict { return &Dict{index: map[interface{}]int{}} }
 
 // Type of this Dict object
 func (d *Dict) Type() *Type {
+	if d.object != nil {
+		return d.object.class
+	}
 	if d.class != nil {
 		return d.class
 	}
@@ -466,7 +479,7 @@ func (d StringDict) Get(key Object) (Object, bool, error) {
 
 // Set sets the value of a key, which has to be a string.
 func (d StringDict) Set(key, value Object) error {
-	name, ok := key.(String)
+	name, ok := Native(key).(String)
 	if !ok {
 		return ExceptionNewf(TypeError, "keys must be strings, not '%s'", key.Type().Name)
 	}
@@ -522,6 +535,8 @@ func DictCheckExact(obj Object) (StringDict, error) {
 	switch d := obj.(type) {
 	case StringDict:
 		return d, nil
+	case *Attributes:
+		return d.StringDict, nil
 	case *Dict:
 		out := NewStringDictSized(d.Len())
 		return out, updateMapping(out, d)
@@ -656,10 +671,23 @@ type DictView struct {
 	kind string // dict_keys, dict_values or dict_items
 }
 
-var DictViewType = NewType("dict_view", "the keys, values or items of a dict")
+// The types of a DictView
+var (
+	DictKeysType   = NewType("dict_keys", "the keys of a dict")
+	DictValuesType = NewType("dict_values", "the values of a dict")
+	DictItemsType  = NewType("dict_items", "the items of a dict")
+)
 
 // Type of this DictView object
-func (v *DictView) Type() *Type { return DictViewType }
+func (v *DictView) Type() *Type {
+	switch v.kind {
+	case "dict_keys":
+		return DictKeysType
+	case "dict_values":
+		return DictValuesType
+	}
+	return DictItemsType
+}
 
 func (v *DictView) items() (Tuple, error) {
 	items := Tuple(v.dict.Keys())

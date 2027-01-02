@@ -67,7 +67,7 @@ func IntNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 			return nil, err
 		}
 		if base != 0 && (base < 2 || base > 36) {
-			return nil, ExceptionNewf(ValueError, "int() base must be >= 2 and <= 36")
+			return nil, ExceptionNewf(ValueError, "int() base must be >= 2 and <= 36, or 0")
 		}
 	}
 	// Special case converting string types
@@ -248,8 +248,18 @@ func (a Int) M__repr__() (Object, error) {
 // Errors
 var (
 	divisionByZero     = NewSharedException(ZeroDivisionError, "division by zero")
+	floorByZero        = NewSharedException(ZeroDivisionError, "integer division or modulo by zero")
+	moduloByZero       = NewSharedException(ZeroDivisionError, "integer modulo by zero")
 	negativeShiftCount = NewSharedException(ValueError, "negative shift count")
 )
+
+// moduloError changes the error of divmod into the one of %
+func moduloError(err error) error {
+	if err == error(floorByZero) {
+		return moduloByZero
+	}
+	return err
+}
 
 // Constructs a TypeError
 func cantConvert(a Object, to string) (Object, error) {
@@ -494,22 +504,22 @@ func (a Int) M__ifloordiv__(other Object) (Object, error) {
 
 func (a Int) M__mod__(other Object) (Object, error) {
 	_, result, err := a.M__divmod__(other)
-	return result, err
+	return result, moduloError(err)
 }
 
 func (a Int) M__rmod__(other Object) (Object, error) {
 	_, result, err := a.M__rdivmod__(other)
-	return result, err
+	return result, moduloError(err)
 }
 
 func (a Int) M__imod__(other Object) (Object, error) {
 	_, result, err := a.M__divmod__(other)
-	return result, err
+	return result, moduloError(err)
 }
 
 func (a Int) divMod(b Int) (Object, Object, error) {
 	if b == 0 {
-		return nil, nil, divisionByZero
+		return nil, nil, floorByZero
 	}
 	// Can't overflow
 	result, remainder := Int(a/b), Int(a%b)

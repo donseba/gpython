@@ -41,6 +41,9 @@ func init() {
 
 // Type of this object
 func (o *Generator) Type() *Type {
+	if o.Code.Flags&CO_COROUTINE != 0 {
+		return CoroutineType
+	}
 	return GeneratorType
 }
 
@@ -55,6 +58,9 @@ func NewGenerator(frame *Frame) *Generator {
 }
 
 func (it *Generator) M__iter__() (Object, error) {
+	if it.Code.Flags&CO_COROUTINE != 0 {
+		return nil, ExceptionNewf(TypeError, "'coroutine' object is not iterable")
+	}
 	return it, nil
 }
 
@@ -71,6 +77,9 @@ func (it *Generator) M__iter__() (Object, error) {
 //
 // This method is normally called implicitly, e.g. by a for loop, or by the built-in next() function.
 func (it *Generator) M__next__() (Object, error) {
+	if it.Code.Flags&CO_COROUTINE != 0 {
+		return nil, ExceptionNewf(TypeError, "'coroutine' object is not an iterator")
+	}
 	return it.Send(None)
 }
 
@@ -85,14 +94,17 @@ func (it *Generator) M__next__() (Object, error) {
 // there is no yield expression that could receive the value.
 func (it *Generator) Send(arg Object) (Object, error) {
 	if it.Running {
-		return nil, ExceptionNewf(ValueError, "generator already executing")
+		return nil, ExceptionNewf(ValueError, "%s already executing", it.kind())
 	}
 	if it.done {
+		if it.Code.Flags&CO_COROUTINE != 0 {
+			return nil, ExceptionNewf(RuntimeError, "cannot reuse already awaited coroutine")
+		}
 		return nil, StopIteration
 	}
 	if it.Frame.Lasti == 0 {
 		if arg != None {
-			return nil, ExceptionNewf(TypeError, "can't send non-None value to a just-started generator")
+			return nil, ExceptionNewf(TypeError, "can't send non-None value to a just-started %s", it.kind())
 		}
 	} else {
 		// Push arg onto the frame's value stack
@@ -108,6 +120,16 @@ func (it *Generator) run() (Object, error) {
 	it.Running = false
 	if err != nil {
 		it.done = true
+		// The end of another iterator must not look like the end of this one
+		for _, stop := range []*Type{StopIteration, StopAsyncIteration} {
+			if (stop == StopIteration || it.Code.Flags&CO_ASYNC_GENERATOR != 0) && IsException(stop, err) {
+				raised := ExceptionNewf(RuntimeError, "%s raised %s", it.kind(), stop.Name)
+				if cause, ok := errorException(err); ok {
+					raised.Cause, raised.Context, raised.SuppressContext = cause, cause, true
+				}
+				return nil, raised
+			}
+		}
 		return nil, err
 	}
 	if it.Frame.Yielded {
@@ -203,9 +225,12 @@ func thrownException(args Tuple) (*Exception, error) {
 
 func (it *Generator) throw(exception *Exception) (Object, error) {
 	if it.Running {
-		return nil, ExceptionNewf(ValueError, "generator already executing")
+		return nil, ExceptionNewf(ValueError, "%s already executing", it.kind())
 	}
 	if it.done {
+		if it.Code.Flags&CO_COROUTINE != 0 {
+			return nil, ExceptionNewf(RuntimeError, "cannot reuse already awaited coroutine")
+		}
 		return nil, exception
 	}
 	if inner := VmYieldFrom(it.Frame); inner != nil {
@@ -218,10 +243,7 @@ func (it *Generator) throw(exception *Exception) (Object, error) {
 		case err == nil:
 			return res, nil
 		default:
-			if value, ok := StopValue(err); ok {
-				// Continue after the yield from, with the value that was returned
-				it.Frame.Stack[len(it.Frame.Stack)-1] = value
-				it.Frame.Lasti++
+			if VmFinishedYieldFrom(it.Frame, err) {
 				return it.run()
 			}
 			raised, ok := errorException(err)
@@ -266,6 +288,17 @@ func throwInto(inner Object, exception *Exception) (res Object, handled bool, er
 		res, err = g.throw(exception)
 		return res, true, err
 	}
+	if step, ok := inner.(*asyncStep); ok {
+		res, err = step.throw(Tuple{exception})
+		return res, true, err
+	}
+	if next, ok := inner.(*nextOr); ok {
+		res, handled, err = throwInto(next.awaitable, exception)
+		if handled {
+			res, err = next.finish(res, err)
+		}
+		return res, handled, err
+	}
 	return TypeCall1(inner, "throw", exception)
 }
 
@@ -281,7 +314,7 @@ func throwInto(inner Object, exception *Exception) (res Object, handled bool, er
 // due to an exception or normal exit.
 func (it *Generator) Close() (Object, error) {
 	if it.Running {
-		return nil, ExceptionNewf(ValueError, "generator already executing")
+		return nil, ExceptionNewf(ValueError, "%s already executing", it.kind())
 	}
 	if it.done || it.Frame.Lasti == 0 {
 		it.done = true
@@ -290,7 +323,7 @@ func (it *Generator) Close() (Object, error) {
 	_, err := it.throw(exceptionNew(GeneratorExit, nil))
 	switch {
 	case err == nil:
-		return nil, ExceptionNewf(RuntimeError, "generator ignored GeneratorExit")
+		return nil, ExceptionNewf(RuntimeError, "%s ignored GeneratorExit", it.kind())
 	case IsException(StopIteration, err), IsException(GeneratorExit, err):
 		return None, nil
 	}

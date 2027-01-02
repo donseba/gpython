@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/donseba/gpython/ast"
 	"github.com/donseba/gpython/py"
@@ -36,24 +37,29 @@ const tabSize = 8
 // the methods Lex(*<prefix>SymType) int and Error(string).
 type yyLex struct {
 	reader        *bufio.Reader
-	filename      string     // name of the file being read
-	line          string     // current line being parsed
-	lastLine      string     // last line that was parsed
-	pos           ast.Pos    // current position within file
-	yylval        *yySymType // last token
-	eof           bool       // flag to show EOF was read
-	error         bool       // set if an error has ocurred
-	errorString   string     // the string of the error
-	indentStack   []int      // indent stack to control INDENT / DEDENT tokens
-	state         int        // current state of state machine
-	currentIndent string     // whitespace at start of current line
-	interactive   bool       // set if mode "single" reading interactive input
-	exec          bool       // set if mode "exec" reading from file
-	bracket       int        // number of open [ ]
-	parenthesis   int        // number of open ( )
-	brace         int        // number of open { }
-	mod           ast.Mod    // output
-	tokens        []int      // buffered tokens to output
+	filename      string          // name of the file being read
+	line          string          // current line being parsed
+	lastLine      string          // last line that was parsed
+	pos           ast.Pos         // current position within file
+	yylval        *yySymType      // last token
+	eof           bool            // flag to show EOF was read
+	error         bool            // set if an error has ocurred
+	errorString   string          // the string of the error
+	errorPos      ast.Pos         // the position of the error
+	errorClass    *py.Type        // SyntaxError, IndentationError or TabError
+	lexError      bool            // whether the error is in a token
+	unclosed      bool            // whether the source ends in brackets
+	count         int             // number of tokens that were read
+	indentStack   []int           // indent stack to control INDENT / DEDENT tokens
+	tabStack      []int           // the indents when a tab counts as one space
+	state         int             // current state of state machine
+	currentIndent string          // whitespace at start of current line
+	interactive   bool            // set if mode "single" reading interactive input
+	exec          bool            // set if mode "exec" reading from file
+	brackets      []bracket       // the open brackets
+	mod           ast.Mod         // output
+	tokens        []int           // buffered tokens to output
+	soft          map[ast.Pos]int // the tokens of findSoftKeywords
 }
 
 // Create a new lexer
@@ -67,6 +73,7 @@ func NewLex(r io.Reader, filename string, mode py.CompileMode) (*yyLex, error) {
 		reader:      bufio.NewReader(r),
 		filename:    filename,
 		indentStack: []int{0},
+		tabStack:    []int{0},
 		state:       readString,
 	}
 	switch mode {
@@ -234,6 +241,8 @@ var tokens = map[string]int{
 	"and":      AND,
 	"as":       AS,
 	"assert":   ASSERT,
+	"async":    ASYNC,
+	"await":    AWAIT,
 	"break":    BREAK,
 	"class":    CLASS,
 	"continue": CONTINUE,
@@ -276,6 +285,9 @@ func init() {
 	}
 	tokenToString[eof] = "eof"
 	tokenToString[eofError] = "eofError"
+	tokenToString[MATCH] = "match"
+	tokenToString[CASE] = "case"
+	tokenToString[WITH_ITEMS] = "with"
 	tokenToString[NEWLINE] = "NEWLINE"
 	tokenToString[ENDMARKER] = "ENDMARKER"
 	tokenToString[NAME] = "NAME"
@@ -290,7 +302,39 @@ func init() {
 
 // True if there are any open brackets
 func (x *yyLex) openBrackets() bool {
-	return x.bracket != 0 || x.parenthesis != 0 || x.brace != 0
+	return len(x.brackets) != 0
+}
+
+// bracket is an open bracket
+type bracket struct {
+	kind int
+	pos  ast.Pos
+}
+
+var closing = map[int]int{')': '(', ']': '[', '}': '{'}
+
+// matchBracket keeps the open brackets. It returns false when a bracket closes another one.
+func (x *yyLex) matchBracket(token int, pos ast.Pos) bool {
+	switch token {
+	case '(', '[', '{':
+		x.brackets = append(x.brackets, bracket{token, pos})
+	case ')', ']', '}':
+		if len(x.brackets) == 0 {
+			x.tokenError(pos, "unmatched '%c'", token)
+			return false
+		}
+		last := x.brackets[len(x.brackets)-1]
+		if last.kind != closing[token] {
+			if last.pos.Lineno != pos.Lineno {
+				x.tokenError(pos, "closing parenthesis '%c' does not match opening parenthesis '%c' on line %d", token, last.kind, last.pos.Lineno)
+			} else {
+				x.tokenError(pos, "closing parenthesis '%c' does not match opening parenthesis '%c'", token, last.kind)
+			}
+			return false
+		}
+		x.brackets = x.brackets[:len(x.brackets)-1]
+	}
+	return true
 }
 
 // States
@@ -380,6 +424,7 @@ func (x *yyLex) Lex(yylval *yySymType) (ret int) {
 	// Clear out the yySymType on each token (copied from rsc's cc)
 	*yylval = yySymType{}
 	x.yylval = yylval
+	x.count++
 	if yyDebug >= 2 {
 		defer func() {
 			lt := newLexToken(ret, yylval)
@@ -437,12 +482,25 @@ func (x *yyLex) Lex(yylval *yySymType) (ret int) {
 			}
 			// See if indent has changed and issue INDENT / DEDENT
 			indent := countIndent(x.currentIndent)
+			short := len(x.currentIndent)
 			i := len(x.indentStack) - 1
 			indentStackTop := x.indentStack[i]
+			mixed := func() int {
+				x.tokenError(x.pos, "inconsistent use of tabs and spaces in indentation")
+				x.errorClass = py.TabError
+				return eof
+			}
 			if indent == indentStackTop {
+				if short != x.tabStack[i] {
+					return mixed()
+				}
 				continue
 			} else if indent > indentStackTop {
+				if short <= x.tabStack[i] {
+					return mixed()
+				}
 				x.indentStack = append(x.indentStack, indent)
+				x.tabStack = append(x.tabStack, short)
 				yylval.pos.ColOffset = 0 // Indents start at 0
 				return INDENT
 			} else {
@@ -452,10 +510,17 @@ func (x *yyLex) Lex(yylval *yySymType) (ret int) {
 					}
 					x.queue(DEDENT)
 				}
-				x.SyntaxError("Inconsistent indent")
+				x.tokens = nil
+				x.tokenError(ast.Pos{Lineno: x.pos.Lineno, ColOffset: x.pos.ColOffset + len(strings.TrimRight(x.line, "\r\n"))}, "unindent does not match any outer indentation level")
+				x.errorClass = py.IndentationError
 				return eof
 			foundIndent:
+				if short != x.tabStack[i] {
+					x.tokens = nil
+					return mixed()
+				}
 				x.indentStack = x.indentStack[:i+1]
+				x.tabStack = x.tabStack[:i+1]
 				return x.dequeue()
 			}
 		case parseTokens:
@@ -481,7 +546,12 @@ func (x *yyLex) Lex(yylval *yySymType) (ret int) {
 			}
 
 			// Check if continuation character
-			if x.line[0] == '\\' && (len(x.line) <= 1 || x.line[1] == '\n') {
+			if x.line[0] == '\\' && len(x.line) > 1 && x.line[1] != '\n' {
+				x.pos.ColOffset++
+				x.tokenError(x.pos, "unexpected character after line continuation character")
+				return eof
+			}
+			if x.line[0] == '\\' {
 				if x.eof {
 					x.state = checkEof
 					continue
@@ -517,6 +587,9 @@ func (x *yyLex) Lex(yylval *yySymType) (ret int) {
 			// Read a keyword or identifier if available
 			token, str := x.readIdentifierOrKeyword()
 			if token != eof {
+				if soft, ok := x.soft[yylval.pos]; ok {
+					token = soft
+				}
 				yylval.str = str
 				return token
 			}
@@ -525,27 +598,30 @@ func (x *yyLex) Lex(yylval *yySymType) (ret int) {
 			token = x.readOperator()
 			if token != eof {
 				// implement implicit line joining rules
-				switch token {
-				case '[':
-					x.bracket++
-				case ']':
-					x.bracket--
-				case '(':
-					x.parenthesis++
-				case ')':
-					x.parenthesis--
-				case '{':
-					x.brace++
-				case '}':
-					x.brace--
+				if !x.matchBracket(token, yylval.pos) {
+					return eof
 				}
 				return token
 			}
 
 			// Nothing we recognise found
-			x.SyntaxError("invalid syntax")
+			c, _ := utf8.DecodeRuneInString(x.line)
+			switch {
+			case c < utf8.RuneSelf:
+				x.tokenError(x.pos, "invalid syntax")
+			case unicode.IsPrint(c):
+				x.tokenError(x.pos, "invalid character '%c' (U+%04X)", c, c)
+			default:
+				x.tokenError(x.pos, "invalid non-printable character U+%04X", c)
+			}
 			return eof
 		case checkEof:
+			if x.eof && x.openBrackets() && !x.interactive {
+				last := x.brackets[len(x.brackets)-1]
+				x.tokenError(last.pos, "'%c' was never closed", last.kind)
+				x.unclosed = true
+				return eof
+			}
 			if x.eof {
 				x.queueDedents()
 				// then return ENDMARKER
@@ -746,8 +822,7 @@ isNumber:
 		} else {
 			// Discard numbers with leading 0 except all 0s
 			if illegalDecimalInteger.FindString(s) != "" {
-				// FIXME where is this error going in the grammar?
-				x.SyntaxError("illegal decimal with leading zero")
+				x.tokenError(x.pos, "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers")
 				return eofError, nil
 			}
 			value, err = py.IntFromString(strings.ReplaceAll(s, "_", ""), 10)
@@ -759,9 +834,70 @@ isNumber:
 	} else {
 		panic("Unparsed number")
 	}
+	if !x.endsNumber(s) {
+		return eofError, nil
+	}
 	x.cut(len(s))
 	token = NUMBER
 	return
+}
+
+// endsNumber returns false when there are letters or digits after the number s.
+func (x *yyLex) endsNumber(s string) bool {
+	rest := x.line[len(s):]
+	c, _ := utf8.DecodeRuneInString(rest)
+	kind := "decimal"
+	if s == "0" {
+		switch c {
+		case 'x', 'X':
+			kind = "hexadecimal"
+		case 'o', 'O':
+			kind = "octal"
+		case 'b', 'B':
+			kind = "binary"
+		}
+		if kind != "decimal" {
+			x.tokenError(ast.Pos{Lineno: x.pos.Lineno, ColOffset: x.pos.ColOffset + 1}, "invalid %s literal", kind)
+			if len(rest) > 1 && rest[1] >= '0' && rest[1] <= '9' {
+				x.tokenError(ast.Pos{Lineno: x.pos.Lineno, ColOffset: x.pos.ColOffset + 2}, "invalid digit '%c' in %s literal", rest[1], kind)
+			}
+			return false
+		}
+	}
+	if len(s) > 1 && s[0] == '0' {
+		switch s[1] {
+		case 'x', 'X':
+			kind = "hexadecimal"
+		case 'o', 'O':
+			kind = "octal"
+		case 'b', 'B':
+			kind = "binary"
+		}
+	}
+	if kind == "octal" || kind == "binary" {
+		if c >= '0' && c <= '9' {
+			x.tokenError(ast.Pos{Lineno: x.pos.Lineno, ColOffset: x.pos.ColOffset + len(s)}, "invalid digit '%c' in %s literal", c, kind)
+			return false
+		}
+	}
+	if !isIdentifierChar(c) || rest == "" {
+		return true
+	}
+	// 1if x else y
+	for _, word := range []string{"and", "else", "for", "if", "in", "is", "not", "or"} {
+		if strings.HasPrefix(rest, word) {
+			return true
+		}
+	}
+	if s[len(s)-1] == 'j' || s[len(s)-1] == 'J' {
+		kind = "imaginary"
+	}
+	end := len(s) - 1 // the last digit
+	if c == '_' {
+		end++
+	}
+	x.tokenError(ast.Pos{Lineno: x.pos.Lineno, ColOffset: x.pos.ColOffset + end}, "invalid %s literal", kind)
+	return false
 }
 
 // Read one of the many types of python string
@@ -859,6 +995,10 @@ found:
 		panic("Bad string start")
 	}
 	buf := new(bytes.Buffer)
+	literal := "string"
+	if formatString {
+		literal = "f-string"
+	}
 	for {
 		escape := false
 		for i, c := range x.line {
@@ -885,16 +1025,19 @@ found:
 			}
 		}
 		if !multiLineString {
-			x.SyntaxErrorf("EOL while scanning string literal")
+			x.tokenError(stringPos, "unterminated %s literal (detected at line %d)", literal, x.pos.Lineno)
 			return eofError, nil
 		}
 	readMore:
 		if x.eof {
-			if multiLineString {
-				x.SyntaxErrorf("EOF while scanning triple-quoted string literal")
-			} else {
-				x.SyntaxErrorf("EOL while scanning string literal")
+			line := x.pos.Lineno
+			if x.line == "" && line > stringPos.Lineno {
+				line-- // the last line ended with a newline
 			}
+			if multiLineString {
+				literal = "triple-quoted " + literal
+			}
+			x.tokenError(stringPos, "unterminated %s literal (detected at line %d)", literal, line)
 			return eofError, nil
 		}
 		x.refill()
@@ -904,16 +1047,24 @@ foundEndOfString:
 		p := &fStringParser{text: buf.String(), raw: rawString, filename: x.filename, pos: stringPos}
 		parts, err := p.parse(false)
 		if err != nil {
-			x.SyntaxErrorf("%v", err)
+			x.tokenError(stringPos, "%v", err)
 			return eofError, nil
 		}
 		return STRING, &fString{parts: parts}
+	}
+	if byteString {
+		for _, c := range buf.Bytes() {
+			if c >= utf8.RuneSelf {
+				x.tokenError(stringPos, "bytes can only contain ASCII literal characters")
+				return eofError, nil
+			}
+		}
 	}
 	if !rawString {
 		var err error
 		buf, err = DecodeEscape(buf, byteString)
 		if err != nil {
-			x.SyntaxErrorf("Decode error: %v", err)
+			x.tokenError(stringPos, "%v", err)
 			return eofError, nil
 		}
 	}
@@ -935,8 +1086,24 @@ func (x *yyLex) Error(s string) {
 
 // The parser calls this method on a parse error.
 func (x *yyLex) SyntaxError(s string) {
-	x.errorString = s
-	x.Error(s)
+	x.errorAt(x.pos, "%s", s)
+}
+
+// errorAt keeps an error and its position, when it is the first one.
+func (x *yyLex) errorAt(pos ast.Pos, format string, args ...interface{}) {
+	if x.errorString == "" {
+		x.errorString = fmt.Sprintf(format, args...)
+		x.errorPos = pos
+		x.errorClass = py.SyntaxError
+	}
+	x.Error(x.errorString)
+}
+
+// tokenError is for an error in a token. The parser stops there.
+func (x *yyLex) tokenError(pos ast.Pos, format string, args ...interface{}) {
+	x.errorString = ""
+	x.errorAt(pos, format, args...)
+	x.lexError = true
 }
 
 // Call this to write formatted errors
@@ -948,13 +1115,9 @@ func (x *yyLex) SyntaxErrorf(format string, a ...interface{}) {
 func (x *yyLex) ErrorReturn() error {
 	if x.error {
 		if x.errorString == "" {
-			if x.eof {
-				x.errorString = "unexpected EOF while parsing"
-			} else {
-				x.errorString = "invalid syntax"
-			}
+			x.errorAt(x.pos, "invalid syntax")
 		}
-		return py.ExceptionNewf(py.SyntaxError, "%s", x.errorString)
+		return py.ExceptionNewf(x.errorClass, "%s", x.errorString)
 	}
 	return nil
 }
@@ -966,23 +1129,51 @@ func SetDebug(level int) {
 
 // Parse a file
 func Parse(in io.Reader, filename string, mode py.CompileMode) (mod ast.Mod, err error) {
-	lex, err := NewLex(in, filename, mode)
+	// The source is needed again to explain an error
+	source, err := io.ReadAll(in)
+	if err != nil {
+		return nil, py.ExceptionNewf(py.SyntaxError, "Error reading input: %v", err)
+	}
+	lex, err := NewLex(bytes.NewReader(source), filename, mode)
 	if err != nil {
 		return nil, err
 	}
+	lex.findSoftKeywords(string(source), mode)
 	defer func() {
 		if r := recover(); r != nil {
 			err = py.MakeSyntaxError(r, filename, lex.pos.Lineno, lex.pos.ColOffset, lex.lastLine)
 		}
 	}()
 	yyParse(lex)
-	err = lex.ErrorReturn()
-	if err != nil {
-		err = py.MakeSyntaxError(err, filename, lex.pos.Lineno, lex.pos.ColOffset, lex.lastLine)
-	} else {
-		ast.CheckDepth(lex.mod)
+	if lex.error {
+		if mode == py.SingleMode && lex.eof && lex.errorString == "" {
+			// A program that reads lines, such as the REPL, asks for the next one
+			lex.errorAt(lex.pos, "unexpected EOF while parsing")
+			err = lex.ErrorReturn()
+			return lex.mod, py.MakeSyntaxError(err, filename, lex.pos.Lineno, lex.pos.ColOffset, lex.lastLine)
+		}
+		found := lex.explain(string(source), mode)
+		err = py.ExceptionNewf(found.class, "%s", found.text)
+		return lex.mod, py.MakeSyntaxError(err, filename, found.pos.Lineno, found.pos.ColOffset, SourceLine(string(source), found.pos.Lineno))
 	}
-	return lex.mod, err
+	ast.CheckDepth(lex.mod)
+	return lex.mod, nil
+}
+
+// SourceLine returns a line of the source. The first one is 1.
+func SourceLine(source string, number int) string {
+	for ; number > 1; number-- {
+		_, rest, ok := strings.Cut(source, "\n")
+		if !ok {
+			return ""
+		}
+		source = rest
+	}
+	line, _, found := strings.Cut(source, "\n")
+	if found {
+		line += "\n"
+	}
+	return line
 }
 
 // Parse a string

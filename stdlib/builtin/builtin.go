@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/donseba/gpython/compile"
 	"github.com/donseba/gpython/py"
+	"github.com/donseba/gpython/vm"
 )
 
 const builtin_doc = `Built-in functions, exceptions, and other objects.
@@ -25,6 +27,8 @@ Noteworthy: None is the 'nil' object; Ellipsis represents '...' in slices.`
 // Initialise the module
 func init() {
 	methods := []*py.Method{
+		py.MustNewMethod("aiter", builtin_aiter, 0, "aiter(iterable) -> its asynchronous iterator"),
+		py.MustNewMethod("anext", builtin_anext, 0, "anext(iterator[, default]) -> what to await for the next value"),
 		py.MustNewMethod("__build_class__", builtin___build_class__, 0, build_class_doc),
 		py.MustNewMethod("__import__", py.InternalMethodImport, 0, import_doc),
 		py.MustNewMethod("abs", builtin_abs, 0, abs_doc),
@@ -124,9 +128,13 @@ func init() {
 		"FileNotFoundError":         py.FileNotFoundError,
 		"FloatingPointError":        py.FloatingPointError,
 		"FutureWarning":             py.FutureWarning,
+		"BaseExceptionGroup":        py.BaseExceptionGroup,
+		"ExceptionGroup":            py.ExceptionGroup,
+		"StopAsyncIteration":        py.StopAsyncIteration,
 		"GeneratorExit":             py.GeneratorExit,
 		"IOError":                   py.OSError,
 		"ImportError":               py.ImportError,
+		"ModuleNotFoundError":       py.ModuleNotFoundError,
 		"ImportWarning":             py.ImportWarning,
 		"IndentationError":          py.IndentationError,
 		"IndexError":                py.IndexError,
@@ -190,6 +198,18 @@ sep:   string inserted between values, default a space.
 end:   string appended after the last value, default a newline.
 flush: whether to forcibly flush the stream.`
 
+// printText returns sep or end of print, which can be None.
+func printText(name string, v py.Object, standard py.String) (py.String, error) {
+	if v == py.None {
+		return standard, nil
+	}
+	text, ok := py.Native(v).(py.String)
+	if !ok {
+		return "", py.ExceptionNewf(py.TypeError, "%s must be None or a string, not %s", name, v.Type().Name)
+	}
+	return text, nil
+}
+
 func builtin_print(self py.Object, args py.Tuple, kwargs py.StringDict) (py.Object, error) {
 	var (
 		sepObj py.Object = py.String(" ")
@@ -202,12 +222,18 @@ func builtin_print(self py.Object, args py.Tuple, kwargs py.StringDict) (py.Obje
 	}
 	stdout := sysModule.Globals["stdout"]
 	kwlist := []string{"sep", "end", "file", "flush"}
-	err = py.ParseTupleAndKeywords(nil, kwargs, "|ssOO:print", kwlist, &sepObj, &endObj, &stdout, &flush)
+	err = py.ParseTupleAndKeywords(nil, kwargs, "|OOOO:print", kwlist, &sepObj, &endObj, &stdout, &flush)
 	if err != nil {
 		return nil, err
 	}
-	sep := sepObj.(py.String)
-	end := endObj.(py.String)
+	sep, err := printText("sep", sepObj, " ")
+	if err != nil {
+		return nil, err
+	}
+	end, err := printText("end", endObj, "\n")
+	if err != nil {
+		return nil, err
+	}
 
 	write, err := py.GetAttrString(stdout, "write")
 	if err != nil {
@@ -414,95 +440,163 @@ const build_class_doc = `__build_class__(func, name, *bases, metaclass=None, **k
 
 Internal helper function used by the class statement.`
 
-func builtin___build_class__(self py.Object, args py.Tuple, kwargs py.StringDict) (py.Object, error) {
-	// fmt.Printf("__build_class__(self=%#v, args=%#v, kwargs=%#v\n", self, args, kwargs)
-	var prep, cell, cls py.Object
-	var mkw, ns py.StringDict
-	var meta, winner *py.Type
-	var isclass bool
-	var err error
-
+func builtin___build_class__(self py.Object, args py.Tuple, keywords py.Keywords) (py.Object, error) {
 	if len(args) < 2 {
 		return nil, py.ExceptionNewf(py.TypeError, "__build_class__: not enough arguments")
 	}
-
-	// Better be callable
 	fn, ok := args[0].(*py.Function)
 	if !ok {
 		return nil, py.ExceptionNewf(py.TypeError, "__build__class__: func must be a function")
 	}
-
-	name := args[1].(py.String)
+	name, ok := args[1].(py.String)
 	if !ok {
 		return nil, py.ExceptionNewf(py.TypeError, "__build_class__: name is not a string")
 	}
-	bases := args[2:].Copy() // args is a part of the stack of the vm
-
-	if kwargs != nil {
-		mkw = kwargs.Copy()      // Don't modify kwds passed in!
-		meta := mkw["metaclass"] // _PyDict_GetItemId(mkw, &PyId_metaclass)
-		if meta != nil {
-			delete(mkw, "metaclass")
-			// metaclass is explicitly given, check if it's indeed a class
-			_, isclass = meta.(*py.Type)
-		}
-	}
-	if meta == nil {
-		// if there are no bases, use type:
-		if len(bases) == 0 {
-			meta = py.TypeType
-		} else {
-			// else get the type of the first base
-			meta = bases[0].Type()
-		}
-		isclass = true // meta is really a class
-	}
-
-	if isclass {
-		// meta is really a class, so check for a more derived
-		// metaclass, or possible metaclass conflicts:
-		winner, err = meta.CalculateMetaclass(bases)
-		if err != nil {
-			return nil, err
-		}
-		if winner != meta {
-			meta = winner
-		}
-	}
-	// else: meta is not a class, so we cannot do the metaclass
-	// calculation, so we will use the explicitly given object as it is
-	prep = meta.Type().Dict["___prepare__"] // FIXME should be using _PyObject_GetAttr
-	if prep == nil {
-		ns = py.NewStringDict()
-	} else {
-		nsObj, err := py.Call(prep, py.Tuple{name, bases}, mkw)
-		if err != nil {
-			return nil, err
-		}
-		ns = nsObj.(py.StringDict)
-	}
-	// fmt.Printf("Calling %v with %v and %v\n", fn.Name, fn.Globals, ns)
-	// fmt.Printf("Code = %#v\n", fn.Code)
-	cell, err = fn.Context.RunCode(fn.Code, fn.Globals, ns, fn.Closure)
+	given := args[2:].Copy() // args is a part of the stack of the vm
+	bases, err := classBases(given)
 	if err != nil {
 		return nil, err
 	}
 
-	// fmt.Printf("result = %#v err = %s\n", cell, err)
-	// fmt.Printf("locals = %#v\n", locals)
-	// fmt.Printf("ns = %#v\n", ns)
-	if cell != nil {
-		// fmt.Printf("Calling %v\n", meta)
-		cls, err = py.Call(meta, py.Tuple{name, bases, ns}, mkw)
+	var meta py.Object
+	var others py.Keywords
+	for i, name := range keywords.Names {
+		if name == "metaclass" {
+			meta = keywords.Values[i]
+		} else {
+			others.Add(name, keywords.Values[i])
+		}
+	}
+	keywords = others
+	if meta == nil {
+		meta = py.TypeType
+		if len(bases) > 0 {
+			meta = bases[0].Type()
+		}
+	}
+	// A metaclass that is not a class is called as it is. Otherwise the most derived one
+	// of the bases is used.
+	metaclass, isClass := meta.(*py.Type)
+	if isClass {
+		if metaclass, err = metaclass.CalculateMetaclass(bases); err != nil {
+			return nil, err
+		}
+		meta = metaclass
+	}
+
+	ns, cell, err := classBody(fn, meta, isClass && metaclass != py.TypeType, name, bases, keywords)
+	if err != nil {
+		return nil, err
+	}
+	if len(bases) != len(given) || !sameBases(bases, given) {
+		if _, err := py.SetItem(ns, py.String("__orig_bases__"), given); err != nil {
+			return nil, err
+		}
+	}
+	classCell, _ := cell.(*py.Cell)
+	if classCell != nil {
+		if _, err := py.SetItem(ns, py.String("__classcell__"), classCell); err != nil {
+			return nil, err
+		}
+	}
+
+	class, err := py.CallKeywords(meta, py.Tuple{name, bases, ns}, keywords)
+	if err != nil {
+		return nil, err
+	}
+	if classCell != nil && classCell.Get() == nil {
+		classCell.Set(class)
+	}
+	return class, nil
+}
+
+// classBody runs the body of a class. It returns the names, and the cell for the class
+// that super() uses.
+func classBody(fn *py.Function, meta py.Object, prepares bool, name py.String, bases py.Tuple, keywords py.Keywords) (ns, cell py.Object, err error) {
+	if prepares {
+		prepare, err := py.GetAttrString(meta, "__prepare__")
+		if err == nil {
+			if ns, err = py.CallKeywords(prepare, py.Tuple{name, bases}, keywords); err != nil {
+				return nil, nil, err
+			}
+			cell, err = vm.RunClassBody(fn.Context, fn.Code, fn.Globals, ns, fn.Closure)
+			return ns, cell, err
+		}
+		if !py.IsException(py.AttributeError, err) {
+			return nil, nil, err
+		}
+	}
+	locals := py.NewStringDict()
+	if cell, err = fn.Context.RunCode(fn.Code, fn.Globals, locals, fn.Closure); err != nil {
+		return nil, nil, err
+	}
+	dict := py.NewDict()
+	for _, name := range namesInOrder(fn.Code, locals) {
+		if err := dict.Set(py.String(name), locals[name]); err != nil {
+			return nil, nil, err
+		}
+	}
+	return dict, cell, nil
+}
+
+func sameBases(a, b py.Tuple) bool {
+	for i := range a {
+		if !py.Is(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// classBases replaces the bases that are not a class, such as Generic[T] and list[int], by
+// what their __mro_entries__ returns.
+func classBases(given py.Tuple) (py.Tuple, error) {
+	bases := make(py.Tuple, 0, len(given))
+	for _, base := range given {
+		if class, ok := base.(*py.Type); ok && !class.IsInstance() {
+			bases = append(bases, base)
+			continue
+		}
+		entries, err := py.GetAttrString(base, "__mro_entries__")
+		if err != nil {
+			if !py.IsException(py.AttributeError, err) {
+				return nil, err
+			}
+			bases = append(bases, base)
+			continue
+		}
+		res, err := py.Call(entries, py.Tuple{given}, nil)
 		if err != nil {
 			return nil, err
 		}
-		if c, ok := cell.(*py.Cell); ok {
-			c.Set(cls)
+		classes, ok := res.(py.Tuple)
+		if !ok {
+			return nil, py.ExceptionNewf(py.TypeError, "__mro_entries__ must return a tuple")
+		}
+		bases = append(bases, classes...)
+	}
+	return bases, nil
+}
+
+// namesInOrder returns the names in locals in the order in which the code makes them.
+func namesInOrder(code *py.Code, locals py.StringDict) []string {
+	names := make([]string, 0, len(locals))
+	seen := make(map[string]bool, len(locals))
+	add := func(name string) {
+		if _, ok := locals[name]; ok && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
 		}
 	}
-	// fmt.Printf("Globals = %v, Locals = %v\n", fn.Globals, ns)
-	return cls, nil
+	for _, name := range vm.StoredNames(code) {
+		add(name)
+	}
+	rest := len(names)
+	for name := range locals {
+		add(name)
+	}
+	sort.Strings(names[rest:])
+	return names
 }
 
 const next_doc = `next(iterator[, default])
@@ -744,6 +838,10 @@ func builtin_setattr(self py.Object, args py.Tuple) (py.Object, error) {
 		return nil, err
 	}
 
+	// The name can be a new one every time
+	if err := py.ContextLimits(self.(*py.Module).Context).Entry(); err != nil {
+		return nil, err
+	}
 	return py.SetAttr(v, name, value)
 }
 
@@ -977,37 +1075,6 @@ check against. This is equivalent to isinstance(x, A) or isinstance(x, B)
 or ... etc.
 `
 
-func isinstance(obj py.Object, classOrTuple py.Object) (py.Bool, error) {
-	if classes, ok := classOrTuple.(py.Tuple); ok {
-		for _, class := range classes {
-			if res, err := isinstance(obj, class); err != nil || res {
-				return res, err
-			}
-		}
-		return false, nil
-	}
-	class, ok := classOrTuple.(*py.Type)
-	if !ok || class.IsInstance() {
-		return false, py.ExceptionNewf(py.TypeError, "isinstance() arg 2 must be a type or tuple of types")
-	}
-	if class == py.TupleType {
-		_, ok := py.TupleItems(obj)
-		return py.Bool(ok), nil
-	}
-	return py.Bool(issubclass(obj.Type(), class)), nil
-}
-
-func issubclass(class, base *py.Type) bool {
-	switch {
-	case class.IsSubtype(base) || base == py.ObjectType:
-		return true
-	case base == py.IntType:
-		// In Go these are other types
-		return class == py.BoolType || class == py.BigIntType
-	}
-	return false
-}
-
 func builtin_isinstance(self py.Object, args py.Tuple) (py.Object, error) {
 	var obj py.Object
 	var classOrTuple py.Object
@@ -1016,7 +1083,8 @@ func builtin_isinstance(self py.Object, args py.Tuple) (py.Object, error) {
 		return nil, err
 	}
 
-	return isinstance(obj, classOrTuple)
+	res, err := py.IsInstance(obj, classOrTuple)
+	return py.NewBool(res), err
 }
 
 const iter_doc = `iter(iterable) -> iterator
@@ -1150,7 +1218,7 @@ func min_max(self py.Object, args py.Tuple, kwargs py.StringDict, name string) (
 	}
 	if best == nil {
 		if defaultValue == nil {
-			return nil, py.ExceptionNewf(py.ValueError, "%s() arg is an empty sequence", name)
+			return nil, py.ExceptionNewf(py.ValueError, "%s() iterable argument is empty", name)
 		}
 		return defaultValue, nil
 	}
@@ -1183,43 +1251,12 @@ func builtin_issubclass(self py.Object, args py.Tuple) (py.Object, error) {
 	if !ok || t.IsInstance() {
 		return nil, py.ExceptionNewf(py.TypeError, "issubclass() arg 1 must be a class")
 	}
-	classes, ok := info.(py.Tuple)
-	if !ok {
-		classes = py.Tuple{info}
-	}
-	for _, other := range classes {
-		base, ok := other.(*py.Type)
-		if !ok || base.IsInstance() {
-			return nil, py.ExceptionNewf(py.TypeError, "issubclass() arg 2 must be a class or tuple of classes")
-		}
-		if issubclass(t, base) {
-			return py.True, nil
-		}
-	}
-	return py.False, nil
+	res, err := py.IsSubclass(t, info)
+	return py.NewBool(res), err
 }
 
 func builtin_reversed(self py.Object, value py.Object) (py.Object, error) {
-	var items py.Tuple
-	switch x := value.(type) {
-	case *py.Set, *py.FrozenSet:
-		return nil, py.ExceptionNewf(py.TypeError, "'%s' object is not reversible", value.Type().Name)
-	case *py.Range:
-		// A range can be very long, so do not make all numbers.
-		return py.Iter(x.Reversed())
-	case py.Tuple:
-		items = x.Copy()
-	default:
-		if _, err := py.Len(value); err != nil {
-			return nil, py.ExceptionNewf(py.TypeError, "'%s' object is not reversible", value.Type().Name)
-		}
-		var err error
-		if items, err = py.SequenceTuple(value); err != nil {
-			return nil, err
-		}
-	}
-	items.Reverse()
-	return py.NewIterator(items), nil
+	return py.Reversed(value)
 }
 
 const chr_doc = `chr(i) -> Unicode character

@@ -12,6 +12,7 @@ package py
 import (
 	"io"
 	"os"
+	"syscall"
 )
 
 var FileType = NewType("file", `represents an open file`)
@@ -189,9 +190,15 @@ func (o *File) Close() (Object, error) {
 	return None, nil
 }
 
+// Flush does nothing, as what is written is not kept in a buffer. It does not wait for the
+// disk, which is what os.fsync() does.
 func (o *File) Flush() (Object, error) {
-	err := o.File.Sync()
-	if perr, ok := err.(*os.PathError); ok && perr.Err == os.ErrClosed {
+	// Stat does not say on all systems that the file is closed
+	conn, err := o.File.SyscallConn()
+	if err == nil {
+		err = conn.Control(func(uintptr) {})
+	}
+	if err != nil {
 		return nil, errClosed
 	}
 
@@ -236,21 +243,13 @@ func OpenFile(filename, mode string, buffering int) (Object, error) {
 
 	f, err := os.OpenFile(filename, fmode, 0666)
 	if err != nil {
-		switch {
-		case os.IsExist(err):
-			return nil, ExceptionNewf(FileExistsError, "%s", err.Error())
-
-		case os.IsNotExist(err):
-			return nil, ExceptionNewf(FileNotFoundError, "%s", err.Error())
-		}
-
-		return nil, ExceptionNewf(OSError, "%s", err.Error())
+		return nil, NewOSError(err, filename)
 	}
 
 	if finfo, err := f.Stat(); err == nil {
 		if finfo.IsDir() {
 			f.Close()
-			return nil, ExceptionNewf(IsADirectoryError, "Is a directory: '%s'", filename)
+			return nil, NewOSError(syscall.EISDIR, filename)
 		}
 	}
 

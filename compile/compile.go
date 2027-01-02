@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"fmt"
 	"log"
+	"math"
 	"strings"
 
 	"github.com/donseba/gpython/ast"
@@ -71,7 +72,10 @@ const (
 
 // State for the compiler
 type compiler struct {
-	Code        *py.Code // code being built up
+	constIndex  map[any]uint32                  // where the constants are in Code.Consts, by constKey
+	nameIndex   map[*[]string]map[string]uint32 // where the names are, for every list of names
+	otherConsts []uint32                        // where the constants are that do not have a key
+	Code        *py.Code                        // code being built up
 	Filename    string
 	Lineno      int // current line number
 	OpCodes     Instructions
@@ -83,6 +87,8 @@ type compiler struct {
 	parent      *compiler
 	depth       int
 	interactive bool
+	// Whether annotations stay text: from __future__ import annotations
+	textAnnotations bool
 }
 
 // Set in py to avoid circular import
@@ -112,7 +118,14 @@ func Compile(src, srcDesc string, mode py.CompileMode, futureFlags int, dont_inh
 	if err != nil {
 		return nil, err
 	}
-	return compileTree(Ast, srcDesc, futureFlags, dont_inherit)
+	code, err := compileTree(Ast, srcDesc, futureFlags, dont_inherit)
+	if e, ok := err.(*py.Exception); ok && e.Dict["text"] == py.String("") {
+		// The tree does not have the source, which is in the error
+		line, _ := e.Dict["lineno"].(py.Int)
+		offset, _ := e.Dict["offset"].(py.Int)
+		return nil, py.MakeSyntaxError(e, srcDesc, int(line), int(offset)-1, parser.SourceLine(src, int(line)))
+	}
+	return code, err
 }
 
 // CompileAst compiles a tree of parser.Parse, for a program that changes the
@@ -122,6 +135,8 @@ func CompileAst(tree ast.Ast, srcDesc string) (*py.Code, error) {
 }
 
 func compileTree(Ast ast.Ast, srcDesc string, futureFlags int, dont_inherit bool) (*py.Code, error) {
+	ast.Mangle(Ast)
+
 	// Make symbol table
 	SymTable, err := symtable.NewSymTable(Ast, srcDesc)
 	if err != nil {
@@ -152,6 +167,7 @@ func newCompiler(parent *compiler, scopeType compilerScopeType) *compiler {
 	if parent != nil {
 		c.depth = parent.depth + 1
 		c.Filename = parent.Filename
+		c.textAnnotations = parent.textAnnotations
 	}
 	return c
 }
@@ -213,9 +229,13 @@ func (c *compiler) compileAst(Ast ast.Ast, filename string, futureFlags int, don
 	c.SetLineno(Ast)
 	switch node := Ast.(type) {
 	case *ast.Module:
-		c.Stmts(c.docString(node.Body, false))
+		c.textAnnotations = hasFutureAnnotations(node.Body)
+		body := c.docString(node.Body, false)
+		c.setupAnnotations(body)
+		c.Stmts(body)
 	case *ast.Interactive:
 		c.interactive = true
+		c.setupAnnotations(node.Body)
 		c.Stmts(node.Body)
 	case *ast.Expression:
 		c.Expr(node.Body)
@@ -225,6 +245,7 @@ func (c *compiler) compileAst(Ast ast.Ast, filename string, futureFlags int, don
 	case *ast.Lambda:
 		code.Argcount = int32(len(node.Args.Args))
 		code.Kwonlyargcount = int32(len(node.Args.Kwonlyargs))
+		code.Posonlyargcount = int32(node.Args.Posonly)
 		// Make None the first constant as lambda can't have a docstring
 		c.Const(py.None)
 		code.Name = "<lambda>"
@@ -234,6 +255,7 @@ func (c *compiler) compileAst(Ast ast.Ast, filename string, futureFlags int, don
 	case *ast.FunctionDef:
 		code.Argcount = int32(len(node.Args.Args))
 		code.Kwonlyargcount = int32(len(node.Args.Kwonlyargs))
+		code.Posonlyargcount = int32(node.Args.Posonly)
 		code.Name = string(node.Name)
 		c.setQualname()
 		c.Stmts(c.docString(node.Body, true))
@@ -252,7 +274,9 @@ func (c *compiler) compileAst(Ast ast.Ast, filename string, futureFlags int, don
 		c.NameOp("__qualname__", ast.Store)
 
 		/* compile the body proper */
-		c.Stmts(c.docString(node.Body, false))
+		body := c.docString(node.Body, false)
+		c.setupAnnotations(body)
+		c.Stmts(body)
 
 		if SymTable.NeedsClassClosure {
 			/* return the (empty) __class__ cell */
@@ -348,19 +372,50 @@ func (c *compiler) docString(body []ast.Stmt, fn bool) []ast.Stmt {
 //
 // Returns the index into the Consts tuple
 func (c *compiler) Const(obj py.Object) uint32 {
-	// FIXME back this with a dict to stop O(N**2) behaviour on lots of consts
-	for i, c := range c.Code.Consts {
-		if obj.Type() == c.Type() {
-			eq, err := py.Eq(obj, c)
+	key := constKey(obj)
+	if key != nil {
+		if i, ok := c.constIndex[key]; ok {
+			return i
+		}
+	} else {
+		for _, i := range c.otherConsts {
+			other := c.Code.Consts[i]
+			if obj.Type() != other.Type() {
+				continue
+			}
+			eq, err := py.Eq(obj, other)
 			if err != nil {
 				log.Printf("compiler: Const: error %v", err) // FIXME
 			} else if eq == py.True {
-				return uint32(i)
+				return i
 			}
 		}
 	}
+	i := uint32(len(c.Code.Consts))
 	c.Code.Consts = append(c.Code.Consts, obj)
-	return uint32(len(c.Code.Consts) - 1)
+	if key == nil {
+		c.otherConsts = append(c.otherConsts, i)
+	} else {
+		if c.constIndex == nil {
+			c.constIndex = make(map[any]uint32)
+		}
+		c.constIndex[key] = i
+	}
+	return i
+}
+
+// constKey returns a key with which a constant can be found in a map, or nil for the types
+// that do not have one.
+func constKey(obj py.Object) any {
+	switch x := obj.(type) {
+	case py.Int, py.String, py.Bool:
+		return x
+	case py.Float:
+		return math.Float64bits(float64(x)) // as 0.0 and -0.0 are equal
+	case py.Bytes:
+		return string(x)
+	}
+	return nil
 }
 
 // Loads a constant
@@ -370,7 +425,6 @@ func (c *compiler) LoadConst(obj py.Object) {
 
 // Finds the Id in the slice provided, returning -1 if not found
 func (c *compiler) FindId(Id string, Names []string) int {
-	// FIXME back this with a dict to stop O(N**2) behaviour on lots of vars
 	for i, s := range Names {
 		if Id == s {
 			return i
@@ -381,12 +435,24 @@ func (c *compiler) FindId(Id string, Names []string) int {
 
 // Returns the index into the slice provided, updating the slice if necessary
 func (c *compiler) Index(Id string, Names *[]string) uint32 {
-	i := c.FindId(Id, *Names)
-	if i >= 0 {
-		return uint32(i)
+	index := c.nameIndex[Names]
+	if index == nil {
+		index = make(map[string]uint32, len(*Names))
+		for i, name := range *Names {
+			index[name] = uint32(i)
+		}
+		if c.nameIndex == nil {
+			c.nameIndex = make(map[*[]string]map[string]uint32)
+		}
+		c.nameIndex[Names] = index
 	}
-	*Names = append(*Names, Id)
-	return uint32(len(*Names) - 1)
+	i, ok := index[Id]
+	if !ok {
+		i = uint32(len(*Names))
+		*Names = append(*Names, Id)
+		index[Id] = i
+	}
+	return i
 }
 
 // Compiles a python name
@@ -441,7 +507,7 @@ func (c *compiler) Jump(Op vm.OpCode, Dest *Label) {
 	switch Op {
 	case vm.JUMP_IF_FALSE_OR_POP, vm.JUMP_IF_TRUE_OR_POP, vm.JUMP_ABSOLUTE, vm.POP_JUMP_IF_FALSE, vm.POP_JUMP_IF_TRUE, vm.CONTINUE_LOOP: // Absolute
 		instr = &JumpAbs{OpArg: OpArg{Op: Op}, Dest: Dest}
-	case vm.JUMP_FORWARD, vm.SETUP_WITH, vm.FOR_ITER, vm.SETUP_LOOP, vm.SETUP_EXCEPT, vm.SETUP_FINALLY:
+	case vm.JUMP_FORWARD, vm.SETUP_WITH, vm.SETUP_ASYNC_WITH, vm.FOR_ITER, vm.SETUP_LOOP, vm.SETUP_EXCEPT, vm.SETUP_FINALLY:
 		instr = &JumpRel{OpArg: OpArg{Op: Op}, Dest: Dest}
 	default:
 		panic("Jump called with non jump instruction")
@@ -518,8 +584,13 @@ func (c *compiler) codeFlags(st *symtable.SymTable) (flags int32) {
 		if st.Nested {
 			flags |= py.CO_NESTED
 		}
-		if st.Generator {
+		switch {
+		case st.Generator && st.Coroutine:
+			flags |= py.CO_ASYNC_GENERATOR
+		case st.Generator:
 			flags |= py.CO_GENERATOR
+		case st.Coroutine:
+			flags |= py.CO_COROUTINE
 		}
 		if st.Varargs {
 			flags |= py.CO_VARARGS
@@ -549,8 +620,7 @@ func (c *compiler) setQualname() {
 			panic("compile: setQualname: expecting a parent")
 		}
 		if c.scopeType == compilerScopeFunction || c.scopeType == compilerScopeClass {
-			// FIXME mangled = _Py_Mangle(parent.u_private, u.u_name)
-			mangled := c.Code.Name
+			mangled := ast.Mangled(parent.private, c.Code.Name)
 			scope := parent.SymTable.GetScope(mangled)
 			if scope == symtable.ScopeGlobalImplicit {
 				panic("compile: setQualname: not expecting scopeGlobalImplicit")
@@ -572,6 +642,7 @@ func (c *compiler) setQualname() {
 	} else {
 		c.qualname = c.Code.Name
 	}
+	c.Code.Qualname = c.qualname
 }
 
 // Compile a function
@@ -579,6 +650,7 @@ func (c *compiler) compileFunc(compilerScope compilerScopeType, Ast ast.Ast, Arg
 	newC := c.newCompilerScope(compilerScope, Ast, "")
 	newC.Code.Argcount = int32(len(Args.Args))
 	newC.Code.Kwonlyargcount = int32(len(Args.Kwonlyargs))
+	newC.Code.Posonlyargcount = int32(Args.Posonly)
 
 	// Load decorators onto stack
 	c.Exprs(DecoratorList)
@@ -605,7 +677,7 @@ func (c *compiler) compileFunc(compilerScope compilerScopeType, Ast ast.Ast, Arg
 	addAnnotation := func(args ...*ast.Arg) {
 		for _, arg := range args {
 			if arg != nil && arg.Annotation != nil {
-				c.Expr(arg.Annotation)
+				c.annotation(arg.Annotation)
 				annotations = append(annotations, py.String(arg.Arg))
 			}
 		}
@@ -615,7 +687,7 @@ func (c *compiler) compileFunc(compilerScope compilerScopeType, Ast ast.Ast, Arg
 	addAnnotation(Args.Kwonlyargs...)
 	addAnnotation(Args.Kwarg)
 	if Returns != nil {
-		c.Expr(Returns)
+		c.annotation(Returns)
 		annotations = append(annotations, py.String("return"))
 	}
 	num_annotations := uint32(len(annotations))
@@ -684,7 +756,7 @@ func (c *compiler) class(Ast ast.Ast, class *ast.ClassDef) {
 	}
 
 	/* 7. store into <name> */
-	c.NameOp(string(class.Name), ast.Store)
+	c.NameOp(string(class.StoredName()), ast.Store)
 }
 
 /*
@@ -720,7 +792,14 @@ func (c *compiler) with(node *ast.With, pos int) {
 
 	/* Evaluate EXPR */
 	c.Expr(item.ContextExpr)
-	c.Jump(vm.SETUP_WITH, finally)
+	if node.Async {
+		c.checkAsync(node, "async with")
+		c.Op(vm.BEFORE_ASYNC_WITH)
+		c.await()
+		c.Jump(vm.SETUP_ASYNC_WITH, finally)
+	} else {
+		c.Jump(vm.SETUP_WITH, finally)
+	}
 
 	/* SETUP_WITH pushes a finally block. */
 	c.loops.Push(loop{Type: finallyTryLoop})
@@ -748,7 +827,13 @@ func (c *compiler) with(node *ast.With, pos int) {
 	   the exception or return information. Just issue our magic
 	   opcode. */
 	c.Label(finally)
-	c.Op(vm.WITH_CLEANUP)
+	if node.Async {
+		c.Op(vm.WITH_CLEANUP_START)
+		c.await()
+		c.Op(vm.WITH_CLEANUP_FINISH)
+	} else {
+		c.Op(vm.WITH_CLEANUP)
+	}
 
 	/* Finally block ends. */
 	c.Op(vm.END_FINALLY)
@@ -1027,7 +1112,7 @@ func (c *compiler) Stmt(stmt ast.Stmt) {
 		// DecoratorList []Expr
 		// Returns       Expr
 		c.compileFunc(compilerScopeFunction, stmt, node.Args, node.DecoratorList, node.Returns)
-		c.NameOp(string(node.Name), ast.Store)
+		c.NameOp(string(node.StoredName()), ast.Store)
 
 	case *ast.ClassDef:
 		// Name          Identifier
@@ -1038,10 +1123,15 @@ func (c *compiler) Stmt(stmt ast.Stmt) {
 		// Body          []Stmt
 		// DecoratorList []Expr
 		c.class(stmt, node)
+	case *ast.Match:
+		c.match(node)
 	case *ast.Return:
 		// Value Expr
 		if c.SymTable.Type != symtable.FunctionBlock {
 			c.panicSyntaxErrorf(node, "'return' outside function")
+		}
+		if node.Value != nil && c.SymTable.Async && c.SymTable.Generator {
+			c.panicSyntaxErrorf(node, "'return' with value in async generator")
 		}
 		if node.Value != nil {
 			c.Expr(node.Value)
@@ -1066,11 +1156,11 @@ func (c *compiler) Stmt(stmt ast.Stmt) {
 		// Target     Expr
 		// Annotation Expr
 		// Value      Expr
-		// The annotation is not used
 		if node.Value != nil {
 			c.Expr(node.Value)
 			c.Expr(node.Target)
 		}
+		c.variableAnnotation(node)
 	case *ast.AugAssign:
 		// Target Expr
 		// Op     OperatorNumber
@@ -1124,14 +1214,26 @@ func (c *compiler) Stmt(stmt ast.Stmt) {
 		endpopblock := new(Label)
 		c.Jump(vm.SETUP_LOOP, endpopblock)
 		c.Expr(node.Iter)
-		c.Op(vm.GET_ITER)
+		if node.Async {
+			c.checkAsync(node, "async for")
+			c.Op(vm.GET_AITER)
+		} else {
+			c.Op(vm.GET_ITER)
+		}
 		forloop := c.NewLabel()
 		c.loops.Push(loop{Start: forloop, End: endpopblock, Type: loopLoop})
-		c.Jump(vm.FOR_ITER, endfor)
+		if node.Async {
+			c.asyncNext(endfor)
+		} else {
+			c.Jump(vm.FOR_ITER, endfor)
+		}
 		c.Expr(node.Target)
 		c.Stmts(node.Body)
 		c.Jump(vm.JUMP_ABSOLUTE, forloop)
 		c.Label(endfor)
+		if node.Async {
+			c.Op(vm.POP_TOP)
+		}
 		c.Op(vm.POP_BLOCK)
 		c.loops.Pop()
 		c.Stmts(node.Orelse)
@@ -1474,10 +1576,18 @@ func (c *compiler) comprehensionGenerator(generators []ast.Comprehension, gen_in
 	} else {
 		/* Sub-iter - calculate on the fly */
 		c.Expr(gen.Iter)
-		c.Op(vm.GET_ITER)
+		if gen.Async {
+			c.Op(vm.GET_AITER)
+		} else {
+			c.Op(vm.GET_ITER)
+		}
 	}
 	c.Label(start)
-	c.Jump(vm.FOR_ITER, anchor)
+	if gen.Async {
+		c.asyncNext(anchor)
+	} else {
+		c.Jump(vm.FOR_ITER, anchor)
+	}
 	c.Expr(gen.Target)
 
 	/* XXX this needs to be cleaned up...a lot! */
@@ -1497,6 +1607,9 @@ func (c *compiler) comprehensionGenerator(generators []ast.Comprehension, gen_in
 		switch Ast.(type) {
 		case *ast.GeneratorExp:
 			c.Expr(elt)
+			if c.SymTable.Coroutine {
+				c.Op(vm.ASYNC_GEN_WRAP)
+			}
 			c.Op(vm.YIELD_VALUE)
 			c.Op(vm.POP_TOP)
 		case *ast.ListComp:
@@ -1517,6 +1630,9 @@ func (c *compiler) comprehensionGenerator(generators []ast.Comprehension, gen_in
 	}
 	c.Jump(vm.JUMP_ABSOLUTE, start)
 	c.Label(anchor)
+	if gen.Async {
+		c.Op(vm.POP_TOP)
+	}
 }
 
 // Compile a comprehension
@@ -1525,8 +1641,18 @@ func (c *compiler) comprehension(expr ast.Expr, generators []ast.Comprehension) 
 	c.makeClosure(newC.Code, 0, newC, newC.Code.Name)
 	outermost_iter := generators[0].Iter
 	c.Expr(outermost_iter)
-	c.Op(vm.GET_ITER)
+	if generators[0].Async {
+		c.Op(vm.GET_AITER)
+	} else {
+		c.Op(vm.GET_ITER)
+	}
 	c.OpArg(vm.CALL_FUNCTION, 1)
+	if newC.SymTable.Coroutine && !newC.SymTable.Generator {
+		if !c.SymTable.Async && !c.SymTable.Comprehension {
+			c.panicSyntaxErrorf(expr, "asynchronous comprehension outside of an asynchronous function")
+		}
+		c.await()
+	}
 }
 
 // Compile a tuple or a list
@@ -1810,11 +1936,26 @@ func (c *compiler) Expr(expr ast.Expr) {
 		} else {
 			c.LoadConst(py.None)
 		}
+		if c.SymTable.Coroutine {
+			c.Op(vm.ASYNC_GEN_WRAP)
+		}
 		c.Op(vm.YIELD_VALUE)
+	case *ast.Await:
+		if c.SymTable.Type != symtable.FunctionBlock {
+			c.panicSyntaxErrorf(node, "'await' outside function")
+		}
+		if !c.SymTable.Async && !c.SymTable.Comprehension {
+			c.panicSyntaxErrorf(node, "'await' outside async function")
+		}
+		c.Expr(node.Value)
+		c.await()
 	case *ast.YieldFrom:
 		// Value Expr
 		if c.SymTable.Type != symtable.FunctionBlock {
 			c.panicSyntaxErrorf(node, "'yield' outside function")
+		}
+		if c.SymTable.Async {
+			c.panicSyntaxErrorf(node, "'yield from' inside async function")
 		}
 		c.Expr(node.Value)
 		c.Op(vm.GET_ITER)

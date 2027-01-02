@@ -102,6 +102,9 @@ func FloatAsFloat64(obj Object) (float64, error) {
 	}
 	fObj, err := MakeFloat(obj)
 	if err != nil {
+		if _, ok := obj.(I__float__); !ok && classOf(obj) == nil {
+			err = ExceptionNewf(TypeError, "must be real number, not %s", obj.Type().Name)
+		}
 		return 0, err
 	}
 	f, err = FloatCheck(fObj)
@@ -114,7 +117,12 @@ func FloatAsFloat64(obj Object) (float64, error) {
 // Arithmetic
 
 // Errors
-var floatDivisionByZero = NewSharedException(ZeroDivisionError, "float division by zero")
+var (
+	floatDivisionByZero = NewSharedException(ZeroDivisionError, "float division by zero")
+	floatFloorByZero    = NewSharedException(ZeroDivisionError, "float floor division by zero")
+	floatModuloByZero   = NewSharedException(ZeroDivisionError, "float modulo")
+	floatDivmodByZero   = NewSharedException(ZeroDivisionError, "float divmod()")
+)
 
 // Convert an Object to an Float
 //
@@ -224,6 +232,9 @@ func (a Float) M__itruediv__(other Object) (Object, error) {
 
 func (a Float) M__floordiv__(other Object) (Object, error) {
 	if b, ok := convertToFloat(other); ok {
+		if b == 0 {
+			return nil, floatFloorByZero
+		}
 		return Float(math.Floor(float64(a / b))), nil
 	}
 	return NotImplemented, nil
@@ -231,6 +242,9 @@ func (a Float) M__floordiv__(other Object) (Object, error) {
 
 func (a Float) M__rfloordiv__(other Object) (Object, error) {
 	if b, ok := convertToFloat(other); ok {
+		if a == 0 {
+			return nil, floatFloorByZero
+		}
 		return Float(math.Floor(float64(b / a))), nil
 	}
 	return NotImplemented, nil
@@ -243,7 +257,7 @@ func (a Float) M__ifloordiv__(other Object) (Object, error) {
 // Does DivMod of two floating point numbers
 func floatDivMod(a, b Float) (Float, Float, error) {
 	if b == 0 {
-		return 0, 0, floatDivisionByZero
+		return 0, 0, floatDivmodByZero
 	}
 	q := Float(math.Floor(float64(a / b)))
 	r := a - q*b
@@ -252,6 +266,9 @@ func floatDivMod(a, b Float) (Float, Float, error) {
 
 func (a Float) M__mod__(other Object) (Object, error) {
 	if b, ok := convertToFloat(other); ok {
+		if b == 0 {
+			return nil, floatModuloByZero
+		}
 		_, r, err := floatDivMod(a, b)
 		return r, err
 	}
@@ -260,6 +277,9 @@ func (a Float) M__mod__(other Object) (Object, error) {
 
 func (a Float) M__rmod__(other Object) (Object, error) {
 	if b, ok := convertToFloat(other); ok {
+		if a == 0 {
+			return nil, floatModuloByZero
+		}
 		_, r, err := floatDivMod(b, a)
 		return r, err
 	}

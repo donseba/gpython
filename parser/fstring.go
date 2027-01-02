@@ -123,7 +123,7 @@ func (p *fStringParser) parse(inSpec bool) (parts []fPart, err error) {
 		text := &literal
 		if !p.raw {
 			if text, err = DecodeEscape(&literal, false); err != nil {
-				return fmt.Errorf("decode error: %v", err)
+				return err
 			}
 		}
 		parts = append(parts, fPart{text: text.String()})
@@ -164,7 +164,7 @@ func (p *fStringParser) parse(inSpec bool) (parts []fPart, err error) {
 		}
 	}
 	if inSpec {
-		return nil, fmt.Errorf("f-string: expecting '}'")
+		return nil, fmt.Errorf("f-string: expecting '}', or format specs")
 	}
 	return parts, flush()
 }
@@ -191,7 +191,7 @@ func (p *fStringParser) field(inSpec bool) ([]fPart, error) {
 		debug = true
 	}
 	if strings.TrimSpace(source) == "" {
-		return nil, fmt.Errorf("f-string: empty expression not allowed")
+		return nil, fmt.Errorf("f-string: valid expression required before '%c'", p.text[p.at])
 	}
 	field := fPart{}
 	if field.expr, err = p.expression(source); err != nil {
@@ -200,7 +200,15 @@ func (p *fStringParser) field(inSpec bool) ([]fPart, error) {
 
 	if p.at < len(p.text) && p.text[p.at] == '!' {
 		if p.at+1 >= len(p.text) || strings.IndexByte("rsa", p.text[p.at+1]) < 0 {
-			return nil, fmt.Errorf("f-string: invalid conversion character: expected 's', 'r', or 'a'")
+			name := p.text[min(p.at+1, len(p.text)):]
+			end := 0
+			for end < len(name) && isIdentifierChar(rune(name[end])) {
+				end++
+			}
+			if end == 0 {
+				return nil, fmt.Errorf("f-string: missing conversion character")
+			}
+			return nil, fmt.Errorf("f-string: invalid conversion character %s: expected 's', 'r', or 'a'", "'"+name[:end]+"'")
 		}
 		field.conversion = p.text[p.at : p.at+2]
 		p.at += 2
@@ -270,15 +278,20 @@ func (p *fStringParser) endOfExpression() (int, error) {
 
 func (p *fStringParser) expression(source string) (ast.Expr, error) {
 	// The brackets allow spaces and new lines.
-	lex, err := NewLex(strings.NewReader("("+source+")"), p.filename, py.EvalMode)
+	text := "(" + source + ")"
+	lex, err := NewLex(strings.NewReader(text), p.filename, py.EvalMode)
 	if err != nil {
 		return nil, err
 	}
 	lex.pos.Lineno = p.pos.Lineno - 1
 	yyParse(lex)
 	expression, ok := lex.mod.(*ast.Expression)
-	if err := lex.ErrorReturn(); err != nil || !ok {
-		return nil, fmt.Errorf("f-string: invalid syntax")
+	if lex.error || !ok {
+		found := lex.explain(text, py.EvalMode)
+		if found.text == "invalid syntax" || strings.HasSuffix(found.text, "was never closed") {
+			found.text = "f-string: " + found.text
+		}
+		return nil, fmt.Errorf("%s", found.text)
 	}
 	return expression.Body, nil
 }

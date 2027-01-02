@@ -50,9 +50,10 @@ func init() {
 		return Int(hash), err
 	}, 0, "Return hash(self).")
 	ObjectType.Dict["__new__"] = objectNew
+	objectSetAttr.ofObject, objectDelAttr.ofObject = true, true
 	ObjectType.Dict["__setattr__"] = objectSetAttr
 	ObjectType.Dict["__delattr__"] = objectDelAttr
-	for _, t := range []*Type{ListType, SetType, DictType} {
+	for _, t := range []*Type{ListType, SetType, DictType, DictKeysType, DictItemsType} {
 		t.Dict["__hash__"] = None
 	}
 }
@@ -71,6 +72,9 @@ func classOf(v Object) *Type {
 		}
 	case *Exception:
 		return x.Base
+	}
+	if object := subclassedOf(v); object != nil {
+		return object.class
 	}
 	return nil
 }
@@ -142,6 +146,14 @@ func hashKey(v Object) (interface{}, error) {
 func (h *hasher) key(v Object) (interface{}, error) {
 	if items, ok := TupleItems(v); ok {
 		v = items // a namedtuple is the same key as a tuple
+	}
+	if isSubclassed(v) {
+		fn, native := dispatch(v, "__hash__")
+		if fn != nil {
+			hash, _, err := ownHash(v)
+			return looseKey(hash), err
+		}
+		v = native
 	}
 	if err := h.enter(); err != nil {
 		return nil, err
@@ -231,6 +243,14 @@ func (h *hasher) hash(v Object) (int64, error) {
 	}
 	defer func() { h.depth-- }()
 
+	if isSubclassed(v) {
+		fn, native := dispatch(v, "__hash__")
+		if fn != nil {
+			hash, _, err := ownHash(v)
+			return hash, err
+		}
+		v = native
+	}
 	hash, err := h.anyHash(v)
 	if hash == -1 {
 		hash = -2 // as in CPython, where -1 is an error

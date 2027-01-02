@@ -9,7 +9,6 @@ import (
 	"container/list"
 	_ "embed"
 	"slices"
-	"sort"
 
 	"github.com/donseba/gpython/py"
 )
@@ -91,17 +90,12 @@ func (c *cache) clear() {
 
 // key returns the arguments as one value. args can be a part of the stack of the vm,
 // so it is copied.
-func (c *cache) key(args py.Tuple, kwargs py.StringDict) py.Tuple {
+func (c *cache) key(args py.Tuple, keywords py.Keywords) py.Tuple {
 	key := slices.Clone(args)
-	if len(kwargs) > 0 {
-		names := make([]string, 0, len(kwargs))
-		for name := range kwargs {
-			names = append(names, name)
-		}
-		sort.Strings(names)
+	if keywords.Len() > 0 {
 		key = append(key, separator)
-		for _, name := range names {
-			key = append(key, py.String(name), kwargs[name])
+		for i, name := range keywords.Names {
+			key = append(key, py.String(name), keywords.Values[i])
 		}
 	}
 	if c.typed {
@@ -113,20 +107,24 @@ func (c *cache) key(args py.Tuple, kwargs py.StringDict) py.Tuple {
 }
 
 func (c *cache) M__call__(args py.Tuple, kwargs py.StringDict) (py.Object, error) {
+	return c.CallKeywords(args, py.KeywordsOf(kwargs))
+}
+
+func (c *cache) CallKeywords(args py.Tuple, keywords py.Keywords) (py.Object, error) {
 	args = slices.Clone(args)
 	if c.maxSize == 0 {
 		c.misses++
-		return c.call(args, kwargs)
+		return c.call(args, keywords)
 	}
 	var key py.Object
-	if len(args) == 1 && len(kwargs) == 0 && !c.typed {
+	if len(args) == 1 && keywords.Len() == 0 && !c.typed {
 		switch args[0].(type) {
 		case py.Int, *py.BigInt, py.String:
 			key = args[0] // as in CPython, where f(1) and f(1.0) are remembered apart
 		}
 	}
 	if key == nil {
-		key = c.key(args, kwargs)
+		key = c.key(args, keywords)
 	}
 	found, ok, err := c.entries.Get(key)
 	if err != nil {
@@ -139,7 +137,7 @@ func (c *cache) M__call__(args py.Tuple, kwargs py.StringDict) (py.Object, error
 		return e.value, nil
 	}
 	c.misses++
-	value, err := c.call(args, kwargs)
+	value, err := c.call(args, keywords)
 	if err != nil {
 		return nil, err
 	}
@@ -162,11 +160,11 @@ func (c *cache) M__call__(args py.Tuple, kwargs py.StringDict) (py.Object, error
 	return value, c.entries.Set(key, e)
 }
 
-func (c *cache) call(args py.Tuple, kwargs py.StringDict) (py.Object, error) {
-	if err := c.limits.Call(c.fn, args, kwargs); err != nil {
+func (c *cache) call(args py.Tuple, keywords py.Keywords) (py.Object, error) {
+	if err := c.limits.Call(c.fn, args, keywords.StringDict()); err != nil {
 		return nil, err
 	}
-	return py.Call(c.fn, args, kwargs)
+	return py.CallKeywords(c.fn, args, keywords)
 }
 
 // M__get__ makes a method of a cached function in a class.

@@ -45,6 +45,9 @@ func dumpItem(v interface{}) string {
 	case ExprBase:
 	case SliceBase:
 	case Pos:
+	case Pattern:
+		return dump(x, x.Type().Name)
+	case PatternBase:
 	case *Alias:
 		return dump(v, "alias")
 	case Ast:
@@ -71,8 +74,21 @@ func dump(ast interface{}, name string) string {
 		fieldValue := astValue.Field(i)
 		fname := strings.ToLower(fieldType.Name)
 		switch fname {
-		case "stmtbase", "exprbase", "modbase", "slicebase", "pos":
+		case "stmtbase", "exprbase", "modbase", "slicebase", "patternbase", "pos":
 			continue
+		case "async":
+			if fieldValue.Bool() {
+				if name == "comprehension" {
+					args = append(args, "is_async=1")
+				} else {
+					name = "Async" + name
+				}
+			}
+			continue
+		case "posonly":
+			if fieldValue.Int() == 0 {
+				continue
+			}
 		case "exprtype":
 			fname = "type"
 		case "contextexpr":

@@ -32,6 +32,14 @@ func newKind(class *Type) *Dict {
 
 // missing returns the value of a key that is not in the dict.
 func (d *Dict) missing(key Object) (Object, error) {
+	if d.object != nil {
+		if fn := d.object.class.scripted("__missing__"); fn != nil {
+			if _, err := hashKey(key); err != nil {
+				return nil, err
+			}
+			return call1(fn, d, key)
+		}
+	}
 	switch d.class {
 	case CounterType:
 		if _, err := hashKey(key); err != nil {
@@ -98,7 +106,7 @@ func orderedDictNew(metatype *Type, args Tuple, kwargs StringDict) (Object, erro
 
 func counterNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 	d := newKind(CounterType)
-	return d, d.tally(args, kwargs, 1)
+	return d, d.tally(args, KeywordsOf(kwargs), 1)
 }
 
 // first returns the position of the first item, or of the last one.
@@ -185,7 +193,7 @@ func (d *Dict) add(key, n Object) error {
 }
 
 // tally adds the values, or subtracts them when sign is -1.
-func (d *Dict) tally(args Tuple, kwargs StringDict, sign Int) error {
+func (d *Dict) tally(args Tuple, keywords Keywords, sign Int) error {
 	if err := checkArgs("Counter", args, 0, 1); err != nil {
 		return err
 	}
@@ -193,8 +201,8 @@ func (d *Dict) tally(args Tuple, kwargs StringDict, sign Int) error {
 	if len(args) == 1 && args[0] != None {
 		sources = append(sources, args[0])
 	}
-	if len(kwargs) > 0 {
-		sources = append(sources, kwargs)
+	if keywords.Len() > 0 {
+		sources = append(sources, keywords.Dict())
 	}
 	for _, source := range sources {
 		m, isMapping := source.(Mapping)
@@ -363,13 +371,13 @@ func init() {
 	OrderedDictType = newDictType("OrderedDict", "OrderedDict([...]) -> a dict that can change the order of its keys", orderedDictNew)
 	CounterType = newDictType("Counter", "Counter([iterable or mapping]) -> a dict that counts values", counterNew)
 
-	method := func(t *Type, name, doc string, fn func(d *Dict, args Tuple, kwargs StringDict) (Object, error)) {
-		t.Dict[name] = MustNewMethod(name, func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+	method := func(t *Type, name, doc string, fn func(d *Dict, args Tuple, keywords Keywords) (Object, error)) {
+		t.Dict[name] = MustNewMethod(name, func(self Object, args Tuple, keywords Keywords) (Object, error) {
 			d, ok := self.(*Dict)
 			if !ok || d.class != t {
 				return nil, ExceptionNewf(TypeError, "descriptor '%s' requires a '%s' object", name, t.Name)
 			}
-			return fn(d, args, kwargs)
+			return fn(d, args, keywords)
 		}, 0, doc)
 	}
 
@@ -381,9 +389,9 @@ func init() {
 		},
 	}
 
-	method(OrderedDictType, "popitem", "popitem(last=True) -> remove and return the last or the first pair", func(d *Dict, args Tuple, kwargs StringDict) (Object, error) {
+	method(OrderedDictType, "popitem", "popitem(last=True) -> remove and return the last or the first pair", func(d *Dict, args Tuple, keywords Keywords) (Object, error) {
 		var last Object = True
-		if err := ParseTupleAndKeywords(args, kwargs, "|O:popitem", []string{"last"}, &last); err != nil {
+		if err := ParseTupleAndKeywords(args, keywords.StringDict(), "|O:popitem", []string{"last"}, &last); err != nil {
 			return nil, err
 		}
 		atEnd, err := ObjectIsTrue(last)
@@ -392,9 +400,9 @@ func init() {
 		}
 		return d.popItem(atEnd)
 	})
-	method(OrderedDictType, "move_to_end", "move_to_end(key, last=True) -> move key to the end, or to the start", func(d *Dict, args Tuple, kwargs StringDict) (Object, error) {
+	method(OrderedDictType, "move_to_end", "move_to_end(key, last=True) -> move key to the end, or to the start", func(d *Dict, args Tuple, keywords Keywords) (Object, error) {
 		var key, last Object = nil, True
-		if err := ParseTupleAndKeywords(args, kwargs, "O|O:move_to_end", []string{"key", "last"}, &key, &last); err != nil {
+		if err := ParseTupleAndKeywords(args, keywords.StringDict(), "O|O:move_to_end", []string{"key", "last"}, &key, &last); err != nil {
 			return nil, err
 		}
 		atEnd, err := ObjectIsTrue(last)
@@ -404,15 +412,15 @@ func init() {
 		return None, d.moveToEnd(key, atEnd)
 	})
 
-	method(CounterType, "update", "update([other]) -> add the counts of other", func(d *Dict, args Tuple, kwargs StringDict) (Object, error) {
-		return None, d.tally(args, kwargs, 1)
+	method(CounterType, "update", "update([other]) -> add the counts of other", func(d *Dict, args Tuple, keywords Keywords) (Object, error) {
+		return None, d.tally(args, keywords, 1)
 	})
-	method(CounterType, "subtract", "subtract([other]) -> subtract the counts of other", func(d *Dict, args Tuple, kwargs StringDict) (Object, error) {
-		return None, d.tally(args, kwargs, -1)
+	method(CounterType, "subtract", "subtract([other]) -> subtract the counts of other", func(d *Dict, args Tuple, keywords Keywords) (Object, error) {
+		return None, d.tally(args, keywords, -1)
 	})
-	method(CounterType, "most_common", "most_common(n=None) -> the n pairs with the highest counts", func(d *Dict, args Tuple, kwargs StringDict) (Object, error) {
+	method(CounterType, "most_common", "most_common(n=None) -> the n pairs with the highest counts", func(d *Dict, args Tuple, keywords Keywords) (Object, error) {
 		var n Object = None
-		if err := ParseTupleAndKeywords(args, kwargs, "|O:most_common", []string{"n"}, &n); err != nil {
+		if err := ParseTupleAndKeywords(args, keywords.StringDict(), "|O:most_common", []string{"n"}, &n); err != nil {
 			return nil, err
 		}
 		items, err := d.mostCommon()
@@ -428,7 +436,7 @@ func init() {
 		}
 		return NewListFromItems(items), nil
 	})
-	method(CounterType, "elements", "elements() -> an iterator that repeats each key as often as its count", func(d *Dict, args Tuple, kwargs StringDict) (Object, error) {
+	method(CounterType, "elements", "elements() -> an iterator that repeats each key as often as its count", func(d *Dict, args Tuple, keywords Keywords) (Object, error) {
 		if err := checkArgs("elements", args, 0, 0); err != nil {
 			return nil, err
 		}
@@ -444,7 +452,7 @@ func init() {
 		}
 		return items, nil
 	})
-	method(CounterType, "total", "total() -> the sum of the counts", func(d *Dict, args Tuple, kwargs StringDict) (Object, error) {
+	method(CounterType, "total", "total() -> the sum of the counts", func(d *Dict, args Tuple, keywords Keywords) (Object, error) {
 		var total Object = Int(0)
 		for _, entry := range d.entries {
 			if entry.key != nil {

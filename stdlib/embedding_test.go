@@ -80,6 +80,25 @@ func TestDeadline(t *testing.T) {
 		"re counters":  "import re\nre.match('(?:(?:(?:){1000000}){1000000}){1000000}b', 'a')",
 		"re long text": "import re\nre.search('a*b', 'a' * 10**6)",
 		"re sub":       "import re\ndef f(m):\n  while True: pass\nre.sub('a', f, 'a')",
+		"own list":     "class A(list):\n  def __iter__(s):\n    while True: yield 1\nlist(A())",
+		"own int":      "class A(int):\n  def __add__(s, o):\n    while True: pass\nsum([A(1)], A(2))",
+		"own dict":     "class A(dict):\n  def __missing__(s, k):\n    while True: pass\nA()[1]",
+		"reversed":     "class A:\n  def __len__(s): return 10**9\n  def __getitem__(s, i): return 1\nfor x in reversed(A()): pass",
+		"subclass":     "class A:\n  def __init_subclass__(c):\n    while True: pass\nclass B(A): pass",
+		"metaclass":    "class A(type):\n  def __call__(c):\n    while True: pass\nclass B(metaclass=A): pass\nB()",
+		"heapq":        "import heapq\nheapq.nlargest(3, iter(int, 1))",
+		"bisect":       "import bisect\nclass A:\n  def __lt__(s, o):\n    while True: pass\nbisect.insort([A()], A())",
+		"statistics":   "import statistics\nstatistics.mean(iter(int, 1))",
+		"deepcopy":     "import copy\nclass A:\n  def __deepcopy__(s, m):\n    while True: pass\ncopy.deepcopy([A()])",
+		"enum":         "from enum import *\nclass A(Enum):\n  @classmethod\n  def _missing_(c, v):\n    while True: pass\n  X = 1\nA(2)",
+		"match":        "class A:\n  __match_args__ = ('x',)\n  @property\n  def x(s):\n    while True: pass\nmatch A():\n  case A(1): pass",
+		"async":        "async def f():\n  while True: pass\nf().send(None)",
+		"await":        "class A:\n  def __await__(s): return s\n  def __iter__(s): return s\n  def __next__(s): return 1\nasync def f(): await A()\nc = f()\nwhile True: c.send(None)",
+		"async for":    "class A:\n  def __aiter__(s): return s\n  async def __anext__(s): return 1\nasync def f():\n  async for x in A(): pass\nf().send(None)",
+		"asyncio":      "import asyncio\nasync def f():\n  while True: await asyncio.sleep(0)\nasyncio.run(f())",
+		"async sleep":  "import asyncio\nasyncio.run(asyncio.sleep(1000))",
+		"alternatives": "s = 'match x:\\n case ' + '|'.join(map(str, range(5000))) + ': pass'\nwhile True: compile(s, 'x', 'exec')",
+		"dataclass":    "from dataclasses import *\n@dataclass\nclass A:\n  def __post_init__(s):\n    while True: pass\nA()",
 		"sumprod":      "import math\nmath.sumprod(iter(int, 1), iter(int, 1))",
 	} {
 		source := source
@@ -125,6 +144,14 @@ func TestMemory(t *testing.T) {
 		"dunder":            "'a'.__mul__(10**12)",
 		"dunder power":      "(3).__pow__(10**9)",
 		"map":               "list(map(('a' * 10**6).__mul__, [10**6]))",
+		"star pattern":      "l = [0] * 10**5\na = []\nwhile True:\n  match l:\n    case [*x]: a.append(x)",
+		"slots":             "class A: __slots__ = 'x'\na = []\nwhile True:\n  b = A()\n  b.x = 1\n  a.append(b)",
+		"setattr":           "class A: pass\ni = 0\nwhile True:\n  setattr(A, 'x%d' % i, 1)\n  i += 1",
+		"vars":              "class A: pass\na = A()\ni = 0\nwhile True:\n  vars(a)['x%d' % i] = 1\n  i += 1",
+		"keywords":          "def f(**k): return k\nd = {str(i): i for i in range(1000)}\na = []\nwhile True: a.append(f(**d))",
+		"arguments":         "def f(*a): return a\nd = [0] * 1000\na = []\nwhile True: a.append(f(*d))",
+		"async list":        "async def f():\n  while True: yield 1\nasync def g(): return [x async for x in f()]\ng().send(None)",
+		"tasks":             "import asyncio\nasync def f():\n  a = []\n  while True: a.append(asyncio.create_task(asyncio.sleep(1)))\nasyncio.run(f())",
 		"append":            "l = []\nwhile True: l.append(1)",
 		"dict":              "d = {}\ni = 0\nwhile True:\n  i += 1\n  d[i] = i",
 		"comprehension":     "[i for i in range(10**12)]",
@@ -162,6 +189,22 @@ func TestMemory(t *testing.T) {
 		"re sub":            "import re\nre.sub('a', 'b' * 10**5, 'a' * 10**5)",
 		"re compile":        "import re\na = []\nwhile True: a.append(re.compile('a' * 2000))",
 		"re stack":          "import re\nre.match('(?:a|b)*', 'a' * 10**7)",
+		"own str":           "class A(str): pass\nA('a') * 10**12",
+		"own str doubling":  "class A(str):\n  def __add__(s, o): return A(str.__add__(s, o))\ns = A('a')\nwhile True: s += s",
+		"own int power":     "class A(int): pass\nA(3) ** A(10**9)",
+		"own int shift":     "class A(int): pass\n1 << A(10**10)",
+		"own list extend":   "class A(list): pass\nl = A([1])\nwhile True: l.extend(l)",
+		"own list super":    "class A(list):\n  def add(s, x): super().append(x)\nl = A()\nwhile True: l.add(1)",
+		"own list init":     "class A(list): pass\nA(range(10**12))",
+		"own dict":          "class A(dict): pass\nd = A()\ni = 0\nwhile True:\n  i += 1\n  d[i] = i",
+		"own bytes":         "class A(bytes): pass\nA(10**12)",
+		"list of reversed":  "list(reversed(range(10**12)))",
+		"classes":           "l = []\nwhile True: l.append(type('A', (), {}))",
+		"print sep":         "print(*range(10), sep='a' * 10**12)",
+		"merge":             "import heapq\nlist(heapq.merge(range(10**12), range(10**12)))",
+		"copy":              "import copy\nl = [[0] * 1000]\na = []\nwhile True: a.append(copy.deepcopy(l))",
+		"variance":          "import statistics\nstatistics.pvariance(range(10**12))",
+		"concat":            "import operator\ns = 'a'\nwhile True: s = operator.concat(s, s)",
 		"strftime":          "from datetime import *\ndate(2020, 1, 1).strftime('%c' * 10**6)",
 		"except":            "try: 'a' * 10**12\nexcept: pass\nprint('no')",
 	} {
@@ -170,7 +213,8 @@ func TestMemory(t *testing.T) {
 			maxAlloc := int64(32 << 20)
 			switch name {
 			case "append", "dict", "comprehension", "list of range", "set", "objects", "unpack", "unpack call", "dir",
-				"list of generator", "set of generator", "own iterator", "zip", "product", "deque", "defaultdict", "Counter", "lru_cache":
+				"list of generator", "set of generator", "own iterator", "zip", "product", "deque", "defaultdict", "Counter", "lru_cache",
+				"own list super", "own list init", "own dict", "list of reversed", "classes", "merge", "variance":
 				maxAlloc = 4 << 20 // These grow by one at a time, which is slow with -race
 			}
 			out, err := run(t, source, py.ContextOpts{MaxAlloc: maxAlloc})
@@ -259,6 +303,15 @@ print(g(1, x=2), int is int, len is len, g is g)
 }
 
 // These would exhaust the stack of Go, which ends the whole program.
+// A type such as dict[x, x] can get twice as long at every step.
+func TestLongTypes(t *testing.T) {
+	for _, source := range []string{"x = int\nwhile True: x = dict[x, x]", "x = int\nwhile True: x = list[x]", "x = int\nwhile True: x = list[x | None]"} {
+		if _, err := run(t, source, py.ContextOpts{}); !py.IsException(py.MemoryError, err) {
+			t.Errorf("%s: got error %v", source, err)
+		}
+	}
+}
+
 func TestRecursion(t *testing.T) {
 	for name, source := range map[string]string{
 		"function":  "def f(): f()\nf()",
@@ -272,6 +325,16 @@ func TestRecursion(t *testing.T) {
 		"tuple key": "t = ()\nfor i in range(100000): t = (t,)\n{t: 1}",
 		"map":       "m = [1]\nfor i in range(100000): m = map(int, m)\nlist(m)",
 		"brackets":  "eval('(' * 100000 + '1' + ')' * 100000)\neval('-' * 100000 + '1')",
+		"own repr":  "class A(list):\n  def __repr__(s): return repr(s)\nrepr(A())",
+		"own list":  "class A(list): pass\nl = A()\nfor i in range(100000): l = A([l])\nrepr(l)",
+		"own str":   "class A(str):\n  def __str__(s): return str(s)\nstr(A())",
+		"deepcopy":  "import copy\nl = []\nfor i in range(100000): l = [l]\ncopy.deepcopy(l)",
+		"asdict":    "from dataclasses import *\n@dataclass\nclass A:\n  x: object\na = A(1)\nfor i in range(100000): a = A(a)\nasdict(a)",
+		"await":     "async def f(): await f()\nf().send(None)",
+		"match":     "class A:\n  __match_args__ = ('x',)\n  @property\n  def x(s): return s\ndef f(v):\n  match v:\n    case A(x): f(x)\nf(A())",
+		"patterns":  "exec('match 1:\\n case ' + '[' * 100000 + ']' * 100000 + ': pass')",
+		"group":     "e = ValueError()\nfor i in range(100000): e = ExceptionGroup('x', [e])\nrepr(e)",
+		"split":     "e = ValueError()\nfor i in range(100000): e = ExceptionGroup('x', [e])\ne.split(KeyError)",
 		"plus":      "eval('1' + '+1' * 100000)",
 	} {
 		source := source
@@ -294,28 +357,27 @@ func TestRecursion(t *testing.T) {
 
 func TestRestricted(t *testing.T) {
 	for source, want := range map[string]string{
-		"open('go.mod')":                     "NameError",
-		"input()":                            "NameError",
-		"import os":                          "ImportError",
-		"import sys":                         "ImportError",
-		"import tempfile":                    "ImportError",
-		"import glob":                        "ImportError",
-		"from os import path":                "ImportError",
-		"import stdlib_test":                 "ImportError",
-		"__import__('os')":                   "ImportError",
-		"exec('import os')":                  "ImportError",
-		"eval('__import__(\"os\")')":         "ImportError",
-		"import math\nmath.os":               "AttributeError",
-		"import builtins\nbuiltins.open":     "Error",
-		"list.append = 1":                    "TypeError",
-		"setattr(str, 'upper', 1)":           "TypeError",
-		"del dict.get":                       "TypeError",
-		"ValueError.x = 1":                   "TypeError",
-		"str.lower(5)":                       "TypeError",
-		"str.lower()":                        "TypeError",
-		"class A(list): pass\nA().append(1)": "Error",
-		"class A(str): pass\nA('a').upper()": "Error",
-		"[1].sort(key='a'.__mul__)":          "TypeError",
+		"open('go.mod')":                 "NameError",
+		"input()":                        "NameError",
+		"import os":                      "ModuleNotFoundError",
+		"import sys":                     "ModuleNotFoundError",
+		"import tempfile":                "ModuleNotFoundError",
+		"import glob":                    "ModuleNotFoundError",
+		"from os import path":            "ModuleNotFoundError",
+		"import stdlib_test":             "ModuleNotFoundError",
+		"__import__('os')":               "ModuleNotFoundError",
+		"exec('import os')":              "ModuleNotFoundError",
+		"eval('__import__(\"os\")')":     "ModuleNotFoundError",
+		"import math\nmath.os":           "AttributeError",
+		"import builtins\nbuiltins.open": "Error",
+		"list.append = 1":                "TypeError",
+		"setattr(str, 'upper', 1)":       "TypeError",
+		"del dict.get":                   "TypeError",
+		"ValueError.x = 1":               "TypeError",
+		"str.lower(5)":                   "TypeError",
+		"str.lower()":                    "TypeError",
+		"class A(bool): pass":            "TypeError",
+		"[1].sort(key='a'.__mul__)":      "TypeError",
 	} {
 		_, err := run(t, source, py.ContextOpts{MaxAlloc: 1 << 20, Restricted: true, Modules: []string{"math", "random"}})
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -384,15 +446,27 @@ func TestConcurrent(t *testing.T) {
 		go func() {
 			defer wait.Done()
 			source := fmt.Sprintf(`
-import random
+import asyncio, random
+from dataclasses import dataclass
+from enum import Enum
+@dataclass
+class P:
+    x: int
+class E(Enum):
+    X = P(1)
 random.seed(%d)
 class A:
     n = %d
 d = {i: f"{i:>3}" for i in range(200)}
 s = {A.n} | {1}
-print(A.n, len(d), sorted([3, 1]), random.randint(%d, %d))`, i, i, i, i)
-			out, err := run(t, source, py.ContextOpts{Restricted: true, Modules: []string{"random"}, MaxAlloc: 1 << 24})
-			if want := fmt.Sprintf("%d 200 [1, 3] %d\n", i, i); err != nil || out != want {
+async def work(n):
+    await asyncio.sleep(0.001)
+    match P(n):
+        case P(x): return x
+async def main(): return await asyncio.gather(work(%d), work(3))
+print(A.n, len(d), sorted([3, 1]), random.randint(%d, %d), asyncio.run(main()))`, i, i, i, i, i)
+			out, err := run(t, source, py.ContextOpts{Restricted: true, Modules: []string{"asyncio", "dataclasses", "enum", "random"}, MaxAlloc: 1 << 24})
+			if want := fmt.Sprintf("%d 200 [1, 3] %d [%d, 3]\n", i, i, i); err != nil || out != want {
 				t.Errorf("got %q, %v", out, err)
 			}
 		}()
@@ -419,6 +493,50 @@ func TestRestrictedModules(t *testing.T) {
 		_, err := run(t, "import datetime, functools\nimport "+module, opts)
 		if !py.IsException(py.ImportError, err) {
 			t.Errorf("%s: got error %v", module, err)
+		}
+	}
+}
+
+// The modules that are written in Python work in a restricted context as well.
+func TestRestrictedPython(t *testing.T) {
+	out, err := run(t, `
+from abc import ABC, abstractmethod
+from copy import deepcopy
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from heapq import heappush, heappop
+from operator import attrgetter
+from statistics import mean
+from typing import Optional
+
+class Color(Enum):
+    RED = auto()
+
+@dataclass(order=True)
+class Point:
+    x: int
+    color: Optional[Color] = field(default=Color.RED, compare=False)
+
+class Shape(ABC):
+    @abstractmethod
+    def area(self): ...
+
+h = []
+heappush(h, Point(2)); heappush(h, Point(1))
+print(heappop(h), deepcopy(h), mean(map(attrgetter("x"), h)))
+try:
+    Shape()
+except TypeError as e:
+    print(e)
+`, py.ContextOpts{Restricted: true, MaxAlloc: 1 << 26, Modules: []string{"abc", "copy", "dataclasses", "enum", "heapq", "operator", "statistics", "typing"}})
+	want := "Point(x=1, color=<Color.RED: 1>) [Point(x=2, color=<Color.RED: 1>)] 2\n" +
+		"Can't instantiate abstract class Shape without an implementation for abstract method 'area'\n"
+	if err != nil || out != want {
+		t.Errorf("got %q, %v", out, err)
+	}
+	for _, source := range []string{"import types\ntypes.os", "import dataclasses\ndataclasses.sys.exit()", "import typing\nimport collections", "import asyncio\nasyncio.sys", "import asyncio\nimport time", "import enum\nenum.open", "import copy\ncopy.__builtins__['open']('/etc/hosts')"} {
+		if out, err := run(t, source, py.ContextOpts{Restricted: true, Modules: []string{"asyncio", "types", "dataclasses", "typing", "enum", "copy"}}); err == nil {
+			t.Errorf("%s: no error, got %q", source, out)
 		}
 	}
 }

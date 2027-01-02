@@ -1,0 +1,19 @@
+a {'x': 1} True Meta [1, 2] 7 True q hi A hi B b True AA <M A> <M B> [<M A>] True True
+'A' object has no attribute 'hello'
+True
+['Q', 'R'] q None
+X.__init_subclass__() takes no keyword arguments
+['pre', 'z', 'a', 'm', 'b'] 1
+['zz', 'aa', 'f'] ['zz', 'aa', 'f']
+<class '__main__.T'> 5 T (<class '__main__.V'>,) (<class '__main__.T'>, <class '__main__.V'>, <class 'object'>)
+multiple bases have instance lay-out conflict
+set W d
+d
+('G', <class 'int'>) ('G', (1, 2))
+type 'V' is not subscriptable
+('Z', (), ['q'])
+metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases
+True False True False False
+8 9 <class '__main__.Num'>
+item item 99 ['x', 'y'] True [1, 2]
+m 2 E1('m') ('m',)

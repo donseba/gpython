@@ -115,7 +115,7 @@ loop:
 			stack = stack[:n-2]
 		case BINARY_SUBSCR:
 			list, ok := stack[n-2].(*py.List)
-			if !ok {
+			if !ok || list.IsSubclassed() {
 				break loop
 			}
 			i, ok := stack[n-1].(py.Int)
@@ -126,7 +126,7 @@ loop:
 			stack = stack[:n-1]
 		case STORE_SUBSCR:
 			list, ok := stack[n-2].(*py.List)
-			if !ok {
+			if !ok || list.IsSubclassed() {
 				break loop
 			}
 			i, ok := stack[n-1].(py.Int)

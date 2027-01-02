@@ -54,8 +54,11 @@ func (w *reprWriter) write(v Object) error {
 		return w.items(reflect.ValueOf(x).Pointer(), "[", "]", "[...]", x.Items)
 	case *Set:
 		if x.dict.Len() == 0 {
-			w.out.WriteString("set()")
+			w.out.WriteString(x.Type().Name + "()")
 			return nil
+		}
+		if x.object != nil {
+			return w.items(reflect.ValueOf(x).Pointer(), x.Type().Name+"({", "})", x.Type().Name+"(...)", x.dict.Keys())
 		}
 		return w.items(reflect.ValueOf(x).Pointer(), "{", "}", "{...}", x.dict.Keys())
 	case *FrozenSet:
@@ -64,12 +67,17 @@ func (w *reprWriter) write(v Object) error {
 			return nil
 		}
 		return w.items(reflect.ValueOf(x).Pointer(), "frozenset({", "})", "frozenset({...})", x.dict.Keys())
+	case *Exception:
+		if method := x.Base.Lookup("__repr__"); method == nil {
+			args, _ := x.Args.(Tuple)
+			return w.items(reflect.ValueOf(x).Pointer(), x.Base.Name+"(", ")", x.Base.Name+"(...)", args)
+		}
 	case *Deque:
 		end := "])"
 		if x.maxLen >= 0 {
 			end = "], maxlen=" + strconv.Itoa(x.maxLen) + ")"
 		}
-		return w.items(reflect.ValueOf(x).Pointer(), "deque([", end, "[...]", x.Items())
+		return w.items(reflect.ValueOf(x).Pointer(), x.Type().Name+"([", end, "[...]", x.Items())
 	case Mapping:
 		return w.mapping(x)
 	}
@@ -83,6 +91,20 @@ func (w *reprWriter) write(v Object) error {
 }
 
 // enter reports whether v is not being written already.
+// writeItem writes an item of a container, which can have its own __repr__.
+func (w *reprWriter) writeItem(v Object) error {
+	if isSubclassed(v) {
+		fn, native := dispatch(v, "__repr__")
+		if fn != nil {
+			text, err := ReprAsString(v)
+			w.out.WriteString(text)
+			return err
+		}
+		v = native
+	}
+	return w.write(v)
+}
+
 func (w *reprWriter) enter(pointer uintptr) bool {
 	if pointer != 0 {
 		for _, parent := range w.parents {
@@ -109,7 +131,7 @@ func (w *reprWriter) items(pointer uintptr, start, end, again string, items []Ob
 		if i != 0 {
 			w.out.WriteString(", ")
 		}
-		if err := w.write(item); err != nil {
+		if err := w.writeItem(item); err != nil {
 			return err
 		}
 	}
@@ -124,7 +146,7 @@ func (w *reprWriter) mapping(m Mapping) error {
 	}
 	if !w.enter(reflect.ValueOf(m).Pointer()) {
 		if d != nil {
-			w.out.WriteString(d.class.Name + "(...)")
+			w.out.WriteString(d.Type().Name + "(...)")
 			return nil
 		}
 		w.out.WriteString("{...}")
@@ -134,11 +156,11 @@ func (w *reprWriter) mapping(m Mapping) error {
 
 	keys := m.Keys()
 	if d != nil {
-		w.out.WriteString(d.class.Name + "(")
+		w.out.WriteString(d.Type().Name + "(")
 		defer w.out.WriteByte(')')
 		switch {
 		case d.class == DefaultDictType:
-			if err := w.write(d.factory); err != nil {
+			if err := w.writeItem(d.factory); err != nil {
 				return err
 			}
 			w.out.WriteString(", ")
@@ -158,7 +180,7 @@ func (w *reprWriter) mapping(m Mapping) error {
 		if i != 0 {
 			w.out.WriteString(", ")
 		}
-		if err := w.write(key); err != nil {
+		if err := w.writeItem(key); err != nil {
 			return err
 		}
 		w.out.WriteString(": ")
@@ -166,7 +188,7 @@ func (w *reprWriter) mapping(m Mapping) error {
 		if err != nil {
 			return err
 		}
-		if err := w.write(value); err != nil {
+		if err := w.writeItem(value); err != nil {
 			return err
 		}
 	}
@@ -197,6 +219,25 @@ func (c *comparison) eq(a, b Object) (bool, error) {
 	c.depth++
 	defer func() { c.depth-- }()
 
+	if isSubclassed(a) || isSubclassed(b) {
+		left, x := dispatch(a, "__eq__")
+		right, y := dispatch(b, "__eq__")
+		if left != nil || right != nil {
+			if isSame(a, b) {
+				return true, nil
+			}
+			res, err := Eq(a, b)
+			if err != nil {
+				return false, err
+			}
+			return ObjectIsTrue(res)
+		}
+		if !isInstance(x) {
+			b = y
+		}
+		a = x
+	}
+
 	switch x := a.(type) {
 	case *Type:
 		if isSame(a, b) {
@@ -215,10 +256,16 @@ func (c *comparison) eq(a, b Object) (bool, error) {
 		}
 	case *Deque:
 		if y, ok := b.(*Deque); ok {
+			if x == y {
+				return true, nil
+			}
 			return c.items(x.Items(), y.Items())
 		}
 	case Mapping:
 		if y, ok := b.(Mapping); ok {
+			if isSame(a, b) {
+				return true, nil
+			}
 			equal, err := c.mapping(x, y)
 			if err != nil || !equal {
 				return false, err
@@ -340,7 +387,7 @@ func iterDepth(iters ...Object) (int, error) {
 			inner = x.depth
 		case *Zip:
 			inner = x.depth
-		case *EnumerateIterator:
+		case *Enumerate:
 			inner = x.depth
 		}
 		if inner > depth {

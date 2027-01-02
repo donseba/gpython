@@ -15,6 +15,8 @@ var ListType = ObjectType.NewType("list", "list() -> new empty list\nlist(iterab
 // FIXME lists are mutable so this should probably be struct { Tuple } then can use the sub methods on Tuple
 type List struct {
 	Items []Object
+
+	object *subclassed // of a class of a script, or nil
 }
 
 func init() {
@@ -61,6 +63,9 @@ func init() {
 
 // Type of this List object
 func (o *List) Type() *Type {
+	if o.object != nil {
+		return o.object.class
+	}
 	return ListType
 }
 
@@ -190,7 +195,7 @@ func (l *List) M__getitem__(key Object) (Object, error) {
 		}
 		return newList, nil
 	}
-	i, err := IndexIntCheck(key, len(l.Items))
+	i, err := itemIndex(key, len(l.Items), "list")
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +234,7 @@ func (l *List) M__setitem__(key, value Object) (Object, error) {
 			}
 		}
 	} else {
-		i, err := IndexIntCheck(key, len(l.Items))
+		i, err := itemIndex(key, len(l.Items), "list assignment")
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +265,7 @@ func (a *List) M__delitem__(key Object) (Object, error) {
 			}
 		}
 	} else {
-		i, err := IndexIntCheck(key, len(a.Items))
+		i, err := itemIndex(key, len(a.Items), "list assignment")
 		if err != nil {
 			return nil, err
 		}
@@ -315,7 +320,12 @@ func (a *List) M__rmul__(other Object) (Object, error) {
 }
 
 func (a *List) M__imul__(other Object) (Object, error) {
-	return a.M__mul__(other)
+	res, err := a.M__mul__(other)
+	if list, ok := res.(*List); ok && err == nil {
+		a.Items = list.Items
+		return a, nil
+	}
+	return res, err
 }
 
 // Check interface is satisfied
@@ -385,102 +395,44 @@ func (a *List) M__ne__(other Object) (Object, error) {
 	return NewBool(!equal), err
 }
 
-type sortable struct {
-	l        *List
-	keyFunc  Object
-	reverse  bool
-	firstErr error
+// sorter sorts items by their keys. It stops comparing after the first error.
+type sorter struct {
+	items, keys []Object
+	reverse     bool
+	err         error
 }
 
-type ptrSortable struct {
-	s *sortable
-}
+func (s *sorter) Len() int { return len(s.items) }
 
-func (s ptrSortable) Len() int {
-	return s.s.l.Len()
-}
-
-func (s ptrSortable) Swap(i, j int) {
-	itemI, err := s.s.l.M__getitem__(Int(i))
-	if err != nil {
-		if s.s.firstErr == nil {
-			s.s.firstErr = err
-		}
-		return
-	}
-	itemJ, err := s.s.l.M__getitem__(Int(j))
-	if err != nil {
-		if s.s.firstErr == nil {
-			s.s.firstErr = err
-		}
-		return
-	}
-	_, err = s.s.l.M__setitem__(Int(i), itemJ)
-	if err != nil {
-		if s.s.firstErr == nil {
-			s.s.firstErr = err
-		}
-	}
-	_, err = s.s.l.M__setitem__(Int(j), itemI)
-	if err != nil {
-		if s.s.firstErr == nil {
-			s.s.firstErr = err
-		}
+func (s *sorter) Swap(i, j int) {
+	s.items[i], s.items[j] = s.items[j], s.items[i]
+	if len(s.keys) != 0 {
+		s.keys[i], s.keys[j] = s.keys[j], s.keys[i]
 	}
 }
 
-func (s ptrSortable) Less(i, j int) bool {
-	itemI, err := s.s.l.M__getitem__(Int(i))
-	if err != nil {
-		if s.s.firstErr == nil {
-			s.s.firstErr = err
-		}
+func (s *sorter) Less(i, j int) bool {
+	if s.err != nil {
 		return false
 	}
-	itemJ, err := s.s.l.M__getitem__(Int(j))
+	keys := s.keys
+	if len(keys) == 0 {
+		keys = s.items
+	}
+	if s.reverse {
+		i, j = j, i
+	}
+	res, err := Lt(keys[i], keys[j])
 	if err != nil {
-		if s.s.firstErr == nil {
-			s.s.firstErr = err
-		}
+		s.err = err
 		return false
 	}
-
-	if s.s.keyFunc != None {
-		itemI, err = Call(s.s.keyFunc, Tuple{itemI}, nil)
-		if err != nil {
-			if s.s.firstErr == nil {
-				s.s.firstErr = err
-			}
-			return false
-		}
-		itemJ, err = Call(s.s.keyFunc, Tuple{itemJ}, nil)
-		if err != nil {
-			if s.s.firstErr == nil {
-				s.s.firstErr = err
-			}
-			return false
-		}
+	if res, ok := res.(Bool); ok {
+		return bool(res)
 	}
-
-	var cmpResult Object
-	if s.s.reverse {
-		cmpResult, err = Lt(itemJ, itemI)
-	} else {
-		cmpResult, err = Lt(itemI, itemJ)
-	}
-
-	if err != nil {
-		if s.s.firstErr == nil {
-			s.s.firstErr = err
-		}
-		return false
-	}
-
-	if boolResult, ok := cmpResult.(Bool); ok {
-		return bool(boolResult)
-	}
-
-	return false
+	less, err := ObjectIsTrue(res)
+	s.err = err
+	return less
 }
 
 // SortInPlace sorts the given List in place using a stable sort.
@@ -503,7 +455,17 @@ func SortInPlace(l *List, kwargs StringDict, funcName string) error {
 	if err != nil {
 		return err
 	}
-	s := ptrSortable{&sortable{l, keyFunc, ok, nil}}
+	// The functions that are called can change the list, so that a copy is sorted
+	s := &sorter{items: append([]Object(nil), l.Items...), reverse: ok}
+	if keyFunc != None {
+		s.keys = make([]Object, len(s.items))
+		for i, item := range s.items {
+			if s.keys[i], err = Call(keyFunc, Tuple{item}, nil); err != nil {
+				return err
+			}
+		}
+	}
 	sort.Stable(s)
-	return s.s.firstErr
+	l.Items = s.items
+	return s.err
 }

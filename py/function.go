@@ -29,8 +29,9 @@ type Function struct {
 	Name        string     // The __name__ attribute, a string object
 	Dict        StringDict // The __dict__ attribute, a dict or NULL
 	Weakreflist List       // List of weak references
-	Annotations StringDict // Annotations, a dict or NULL
+	Annotations *Dict      // Annotations, or nil
 	Qualname    string     // The qualified name
+	attrs       attrOrder  // the order of Dict
 	Module      Object     // The __module__ attribute when it was set, or nil
 }
 
@@ -126,12 +127,15 @@ func init() {
 	}
 	FunctionType.Dict["__defaults__"] = &Property{
 		Fget: func(self Object) (Object, error) {
-			return self.(*Function).Defaults, nil
+			if defaults := self.(*Function).Defaults; defaults != nil {
+				return defaults, nil
+			}
+			return None, nil
 		},
 		Fset: func(self, value Object) error {
 			f := self.(*Function)
 			defaults, ok := value.(Tuple)
-			if !ok {
+			if !ok && value != None {
 				return ExceptionNewf(TypeError, "__defaults__ must be set to a tuple object")
 			}
 			f.Defaults = defaults
@@ -144,10 +148,17 @@ func init() {
 	}
 	FunctionType.Dict["__kwdefaults__"] = &Property{
 		Fget: func(self Object) (Object, error) {
-			return self.(*Function).KwDefaults, nil
+			if defaults := self.(*Function).KwDefaults; defaults != nil {
+				return defaults, nil
+			}
+			return None, nil
 		},
 		Fset: func(self, value Object) error {
 			f := self.(*Function)
+			if value == None {
+				f.KwDefaults = nil
+				return nil
+			}
 			kwdefaults, err := DictCheck(value)
 			if err != nil {
 				return ExceptionNewf(TypeError, "__kwdefaults__ must be set to a dict object")
@@ -162,12 +173,16 @@ func init() {
 	}
 	FunctionType.Dict["__annotations__"] = &Property{
 		Fget: func(self Object) (Object, error) {
-			return self.(*Function).Annotations, nil
+			f := self.(*Function)
+			if f.Annotations == nil {
+				f.Annotations = NewDict()
+			}
+			return f.Annotations, nil
 		},
 		Fset: func(self, value Object) error {
 			f := self.(*Function)
-			annotations, err := DictCheck(value)
-			if err != nil {
+			annotations, ok := value.(*Dict)
+			if !ok {
 				return ExceptionNewf(TypeError, "__annotations__ must be set to a dict object")
 			}
 			f.Annotations = annotations
@@ -180,13 +195,14 @@ func init() {
 	}
 	FunctionType.Dict["__dict__"] = &Property{
 		Fget: func(self Object) (Object, error) {
-			return self.(*Function).Dict, nil
+			f := self.(*Function)
+			return attributesOf(f.Dict, &f.attrs, nil), nil
 		},
 		Fset: func(self, value Object) error {
 			f := self.(*Function)
-			dict, err := DictCheck(value)
+			dict, err := f.attrs.share(value)
 			if err != nil {
-				return ExceptionNewf(TypeError, "__dict__ must be set to a dict object")
+				return err
 			}
 			f.Dict = dict
 			return nil
@@ -249,6 +265,9 @@ func init() {
 				return ExceptionNewf(TypeError, "__qualname__ must be set to a string object")
 			}
 			f.Qualname = string(qualname)
+			code := *f.Code // other functions can have the same code
+			code.Qualname = f.Qualname
+			f.Code = &code
 			return nil
 		},
 	}

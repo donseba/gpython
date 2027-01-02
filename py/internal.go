@@ -11,13 +11,12 @@ package py
 import (
 	"fmt"
 	"reflect"
-	"strings"
 )
 
 // AttributeName converts an Object to a string, raising a TypeError
 // if it wasn't a String
 func AttributeName(keyObj Object) (string, error) {
-	if key, ok := keyObj.(String); ok {
+	if key, ok := Native(keyObj).(String); ok {
 		return string(key), nil
 	}
 	return "", ExceptionNewf(TypeError, "attribute name must be string, not '%s'", keyObj.Type().Name)
@@ -71,6 +70,9 @@ func MakeGoInt64(a Object) (int64, error) {
 //
 // Will raise TypeError if Index can't be run on this object
 func Index(a Object) (Int, error) {
+	if fn, native := dispatch(a, "__index__"); fn == nil {
+		a = native
+	}
 	if A, ok := a.(I__index__); ok {
 		return A.M__index__()
 	}
@@ -87,7 +89,7 @@ func Index(a Object) (Int, error) {
 		return 0, ExceptionNewf(TypeError, "__index__ returned non-int: (type %s)", A.Type().Name)
 	}
 
-	return 0, ExceptionNewf(TypeError, "unsupported operand type(s) for index: '%s'", a.Type().Name)
+	return 0, ExceptionNewf(TypeError, "'%s' object cannot be interpreted as an integer", a.Type().Name)
 }
 
 // Index the python Object returning an int
@@ -132,6 +134,16 @@ func IndexIntCheck(a Object, max int) (int, error) {
 
 // Returns the number of items of a sequence or mapping
 func Len(self Object) (Object, error) {
+	if isSubclassed(self) {
+		fn, native := dispatch(self, "__len__")
+		if fn != nil {
+			res, _, err := callSpecial(fn, Tuple{self}, nil)
+			return res, err
+		}
+		if native != self {
+			return Len(native)
+		}
+	}
 	if I, ok := self.(I__len__); ok {
 		return I.M__len__()
 	} else if res, ok, err := TypeCall0(self, "__len__"); ok {
@@ -172,16 +184,39 @@ func Call(fn Object, args Tuple, kwargs StringDict) (Object, error) {
 
 // GetItem
 func GetItem(self Object, key Object) (Object, error) {
+	if isSubclassed(self) {
+		fn, native := dispatch(self, "__getitem__")
+		if fn != nil {
+			res, _, err := callSpecial(fn, Tuple{self, key}, nil)
+			return res, err
+		}
+		if native != self {
+			return GetItem(native, key)
+		}
+	}
 	if I, ok := self.(I__getitem__); ok {
 		return I.M__getitem__(key)
 	} else if res, ok, err := TypeCall1(self, "__getitem__", key); ok {
 		return res, err
+	}
+	if class, ok := self.(*Type); ok && !class.IsInstance() {
+		return typeItem(class, key)
 	}
 	return nil, ExceptionNewf(TypeError, "'%s' object is not subscriptable", self.Type().Name)
 }
 
 // SetItem
 func SetItem(self Object, key Object, value Object) (Object, error) {
+	if isSubclassed(self) {
+		fn, native := dispatch(self, "__setitem__")
+		if fn != nil {
+			res, _, err := callSpecial(fn, Tuple{self, key, value}, nil)
+			return res, err
+		}
+		if native != self {
+			return nil, ExceptionNewf(TypeError, "'%s' object does not support item assignment", self.Type().Name)
+		}
+	}
 	if I, ok := self.(I__setitem__); ok {
 		return I.M__setitem__(key, value)
 	} else if res, ok, err := TypeCall2(self, "__setitem__", key, value); ok {
@@ -193,6 +228,16 @@ func SetItem(self Object, key Object, value Object) (Object, error) {
 
 // Delitem
 func DelItem(self Object, key Object) (Object, error) {
+	if isSubclassed(self) {
+		fn, native := dispatch(self, "__delitem__")
+		if fn != nil {
+			res, _, err := callSpecial(fn, Tuple{self, key}, nil)
+			return res, err
+		}
+		if native != self {
+			return nil, ExceptionNewf(TypeError, "'%s' object does not support item deletion", self.Type().Name)
+		}
+	}
 	if I, ok := self.(I__delitem__); ok {
 		return I.M__delitem__(key)
 	} else if res, ok, err := TypeCall1(self, "__delitem__", key); ok {
@@ -235,6 +280,12 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 		res, _, err = TypeCall1(self, "__getattribute__", Object(String(key)))
 		return res, err
 	}
+	return getAttr(self, key)
+}
+
+// getAttr is object.__getattribute__.
+func getAttr(self Object, key string) (res Object, err error) {
+	object := subclassedOf(self)
 
 	// The attributes of a class, which can come from its base classes
 	if class, ok := self.(*Type); ok && !class.IsInstance() {
@@ -246,6 +297,15 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 				return String(class.Name), nil
 			}
 			return String(class.Qualname), nil
+		case "__annotations__":
+			// These are not those of a base class
+			if value, ok := class.Dict[key]; ok {
+				return value, nil
+			}
+			if class.Flags&TPFLAGS_HEAPTYPE == 0 {
+				return nil, noAttribute(self, key)
+			}
+			return NewDict(), nil
 		case "__mro__":
 			if class == BoolType {
 				return Tuple{BoolType, IntType, ObjectType}, nil // in Go it is another type
@@ -279,13 +339,24 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 		if key == "__module__" && meta == nil {
 			return String("builtins"), nil
 		}
+		if meta == nil && isSpecialName(key) {
+			if method := nativeMethod(class, key); method != nil {
+				return method, nil
+			}
+		}
 	}
 	if key == "__class__" {
 		return self.Type(), nil
 	}
 
 	// Look up any __special__ methods as M__special__ and return a bound method
-	if len(key) >= 5 && strings.HasPrefix(key, "__") && strings.HasSuffix(key, "__") {
+	if isSpecialName(key) && isSubclassed(self) {
+		if fn, _ := dispatch(self, key); fn == nil {
+			if method, err := boundNative(self, key); method != nil || err != nil {
+				return method, err
+			}
+		}
+	} else if isSpecialName(key) {
 		objectValue := reflect.ValueOf(self)
 		methodValue := objectValue.MethodByName("M" + key)
 		if methodValue.IsValid() {
@@ -297,13 +368,28 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 		switch x := self.(type) {
 		case *Type:
 			if x.IsInstance() {
-				return x.Dict, nil
+				if x.ObjectType.noDict {
+					return nil, noAttribute(self, key)
+				}
+				return attributesOf(x.Dict, &x.attrs, x.ObjectType), nil
 			}
-			return x.Dict.Copy(), nil // changing it does not change the class
+			attributes := NewDict() // changing it does not change the class
+			for _, name := range x.names() {
+				if err := attributes.Set(String(name), x.Dict[name]); err != nil {
+					return nil, err
+				}
+			}
+			return attributes, nil
 		case *Exception:
-			return x.GetDict(), nil
+			return attributesOf(x.GetDict(), &x.attrs, nil), nil
 		case *Module:
 			return x.Globals, nil
+		}
+		if object != nil {
+			if object.class.noDict {
+				return nil, noAttribute(self, key)
+			}
+			return attributesOf(object.dict, &object.attrs, object.class), nil
 		}
 	}
 
@@ -315,6 +401,11 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 	}
 
 	// Look in the instance dictionary if it exists
+	if object != nil {
+		if res, ok := object.dict[key]; ok {
+			return res, nil
+		}
+	}
 	if I, ok := self.(IGetDict); ok {
 		dict := I.GetDict()
 		res, ok = dict[key]
@@ -336,7 +427,21 @@ func GetAttrString(self Object, key string) (res Object, err error) {
 	}
 
 	// Not found - return nil
-	return nil, ExceptionNewf(AttributeError, "'%s' has no attribute '%s'", self.Type().Name, key)
+	return nil, noAttribute(self, key)
+}
+
+// noAttribute is the error for an attribute that is not there.
+func noAttribute(self Object, key string) error {
+	switch x := self.(type) {
+	case *Module:
+		name, _ := x.Globals["__name__"].(String)
+		return ExceptionNewf(AttributeError, "module '%s' has no attribute '%s'", string(name), key)
+	case *Type:
+		if !x.IsInstance() {
+			return ExceptionNewf(AttributeError, "type object '%s' has no attribute '%s'", x.Name, key)
+		}
+	}
+	return ExceptionNewf(AttributeError, "'%s' object has no attribute '%s'", self.Type().Name, key)
 }
 
 // GetAttrErr - returns the result or an err to be raised if not found
@@ -428,21 +533,75 @@ func setAttr(self Object, key string, value Object) (Object, error) {
 		return I.M__setattr__(key, value)
 	}
 
+	if class := classOf(self); class != nil && class.noDict {
+		if setter != nil {
+			return nil, ExceptionNewf(AttributeError, "'%s' object attribute '%s' is read-only", class.Name, key)
+		}
+		return nil, noAttribute(self, key)
+	}
+	if key == "__dict__" {
+		switch x := self.(type) {
+		case *Type:
+			if x.IsInstance() {
+				dict, err := x.attrs.share(value)
+				if err == nil {
+					x.Dict = dict
+				}
+				return None, err
+			}
+		case *Exception:
+			dict, err := x.attrs.share(value)
+			if err == nil {
+				x.Dict = dict
+			}
+			return None, err
+		}
+		if object := subclassedOf(self); object != nil {
+			dict, err := object.attrs.share(value)
+			if err == nil {
+				object.dict = dict
+			}
+			return None, err
+		}
+	}
+
 	// Otherwise set the attribute in the instance dictionary if
 	// possible
+	if object := subclassedOf(self); object != nil {
+		n := len(object.dict)
+		object.dict[key] = value
+		if len(object.dict) != n {
+			object.attrs.add(key, object.class)
+		}
+		return None, nil
+	}
 	if I, ok := self.(IGetDict); ok {
 		dict := I.GetDict()
 		if dict == nil {
 			return nil, ExceptionNewf(SystemError, "nil Dict in %s", self.Type().Name)
 		}
 		before := dict[key]
+		n := len(dict)
 		dict[key] = value
+		if attrs := attrsOf(self); attrs != nil && len(dict) != n {
+			attrs.add(key, classOf(self))
+		}
 		classChanged(self, key, before, value)
+		if class, ok := self.(*Type); ok && key == "__abstractmethods__" && !class.IsInstance() {
+			abstract, err := ObjectIsTrue(value)
+			if err != nil {
+				return nil, err
+			}
+			class.Flags &^= TPFLAGS_IS_ABSTRACT
+			if abstract {
+				class.Flags |= TPFLAGS_IS_ABSTRACT
+			}
+		}
 		return None, nil
 	}
 
 	// If not blow up
-	return nil, ExceptionNewf(AttributeError, "'%s' object has no attribute '%s'", self.Type().Name, key)
+	return nil, noAttribute(self, key)
 }
 
 // SetAttr
@@ -461,7 +620,11 @@ func DeleteAttrString(self Object, key string) error {
 	}
 
 	// The __delattr__ of a script goes before everything else
-	if class := classOf(self); class != nil {
+	class := classOf(self)
+	if t, ok := self.(*Type); ok && class == nil && t.Type().Flags&TPFLAGS_HEAPTYPE != 0 {
+		class = t.Type() // the metaclass
+	}
+	if class != nil {
 		if fn := class.Lookup("__delattr__"); fn != nil && fn != Object(objectDelAttr) {
 			_, _, err := TypeCall1(self, "__delattr__", String(key))
 			return err
@@ -495,6 +658,13 @@ func deleteAttr(self Object, key string) error {
 
 	// Otherwise delete the attribute from the instance dictionary
 	// if possible
+	if object := subclassedOf(self); object != nil {
+		if _, ok := object.dict[key]; ok {
+			delete(object.dict, key)
+			object.attrs.remove(key)
+			return nil
+		}
+	}
 	if I, ok := self.(IGetDict); ok {
 		dict := I.GetDict()
 		if dict == nil {
@@ -502,13 +672,16 @@ func deleteAttr(self Object, key string) error {
 		}
 		if before, ok := dict[key]; ok {
 			delete(dict, key)
+			if attrs := attrsOf(self); attrs != nil {
+				attrs.remove(key)
+			}
 			classChanged(self, key, before, nil)
 			return nil
 		}
 	}
 
 	// If not blow up
-	return ExceptionNewf(AttributeError, "'%s' object has no attribute '%s'", self.Type().Name, key)
+	return noAttribute(self, key)
 }
 
 // DeleteAttr
@@ -524,6 +697,16 @@ func DeleteAttr(self Object, keyObj Object) error {
 //
 // Calls __repr__ on the object or returns a sensible default
 func Repr(self Object) (Object, error) {
+	if isSubclassed(self) {
+		fn, native := dispatch(self, "__repr__")
+		if fn != nil {
+			res, _, err := callSpecial(fn, Tuple{self}, nil)
+			return res, err
+		}
+		if native != self {
+			return Repr(native)
+		}
+	}
 	if I, ok := self.(I__repr__); ok {
 		return I.M__repr__()
 	} else if res, ok, err := TypeCall0(self, "__repr__"); ok {
@@ -547,6 +730,13 @@ func DebugRepr(self Object) string {
 
 // Calls __str__ on the object and if not found calls __repr__
 func Str(self Object) (Object, error) {
+	if object := subclassedOf(self); object != nil {
+		if fn := object.class.scripted("__str__"); fn != nil {
+			res, _, err := callSpecial(fn, Tuple{self}, nil)
+			return res, err
+		}
+		return Repr(self)
+	}
 	if I, ok := self.(I__str__); ok {
 		return I.M__str__()
 	} else if res, ok, err := TypeCall0(self, "__str__"); ok {
@@ -591,6 +781,16 @@ func ReprAsString(self Object) (string, error) {
 //
 // If object is sequence object, create an iterator
 func Iter(self Object) (res Object, err error) {
+	if isSubclassed(self) {
+		fn, native := dispatch(self, "__iter__")
+		if fn != nil {
+			res, _, err := callSpecial(fn, Tuple{self}, nil)
+			return res, err
+		}
+		if native != self {
+			return Iter(native)
+		}
+	}
 	if I, ok := self.(I__iter__); ok {
 		return I.M__iter__()
 	} else if res, ok, err = TypeCall0(self, "__iter__"); ok {
@@ -608,5 +808,5 @@ func Callable(value Object) bool {
 		return t.ObjectType.Lookup("__call__") != nil // an instance of a class
 	}
 	_, ok := value.(I__call__)
-	return ok
+	return ok || special(value, "__call__") != nil
 }

@@ -32,8 +32,8 @@ import (
 const (
 	nameErrorMsg         = "name '%s' is not defined"
 	globalNameErrorMsg   = "global name '%s' is not defined"
-	unboundLocalErrorMsg = "local variable '%s' referenced before assignment"
-	unboundFreeErrorMsg  = "free variable '%s' referenced before assignment in enclosing scope"
+	unboundLocalErrorMsg = "cannot access local variable '%s' where it is not associated with a value"
+	unboundFreeErrorMsg  = "cannot access free variable '%s' where it is not associated with a value in enclosing scope"
 	cannotCatchMsg       = "catching '%s' that does not inherit from BaseException is not allowed"
 )
 
@@ -556,6 +556,9 @@ func do_CONTINUE_LOOP(vm *Vm, target int32) error {
 func unpack_iterable(vm *Vm, v py.Object, argcnt int, argcntafter int, sp int) error {
 	it, err := py.Iter(v)
 	if err != nil {
+		if !py.IsIterable(v) {
+			return py.ExceptionNewf(py.TypeError, "cannot unpack non-iterable %s object", v.Type().Name)
+		}
 		return err
 	}
 	i := 0
@@ -563,7 +566,13 @@ func unpack_iterable(vm *Vm, v py.Object, argcnt int, argcntafter int, sp int) e
 		w, err := py.Next(it)
 		if err != nil {
 			/* Iterator done, via error or exhaustion. */
-			return py.ExceptionNewf(py.ValueError, "need more than %d value(s) to unpack", i)
+			if !py.IsException(py.StopIteration, err) {
+				return err
+			}
+			if argcntafter != -1 {
+				return py.ExceptionNewf(py.ValueError, "not enough values to unpack (expected at least %d, got %d)", argcnt+argcntafter, i)
+			}
+			return py.ExceptionNewf(py.ValueError, "not enough values to unpack (expected %d, got %d)", argcnt, i)
 		}
 		sp--
 		vm.frame.Stack[sp] = w
@@ -573,6 +582,9 @@ func unpack_iterable(vm *Vm, v py.Object, argcnt int, argcntafter int, sp int) e
 		/* We better have exhausted the iterator now. */
 		_, finished := py.Next(it)
 		if finished != nil {
+			if !py.IsException(py.StopIteration, finished) {
+				return finished
+			}
 			return nil
 		}
 		return py.ExceptionNewf(py.ValueError, "too many values to unpack (expected %d)", argcnt)
@@ -586,8 +598,11 @@ func unpack_iterable(vm *Vm, v py.Object, argcnt int, argcntafter int, sp int) e
 	vm.frame.Stack[sp] = l
 
 	ll := l.Len()
+	if err := vm.limits.Alloc(int64(ll) * 16); err != nil {
+		return err
+	}
 	if ll < argcntafter {
-		return py.ExceptionNewf(py.ValueError, "need more than %d values to unpack", argcnt+ll)
+		return py.ExceptionNewf(py.ValueError, "not enough values to unpack (expected at least %d, got %d)", argcnt+argcntafter, argcnt+ll)
 	}
 
 	/* Pop the "after-variable" args off the list. */
@@ -674,12 +689,7 @@ func do_YIELD_FROM(vm *Vm, arg int32) error {
 	u := vm.POP()
 	x := vm.TOP()
 	// send u to x
-	if u == py.None {
-		retval, err = py.Next(x)
-	} else {
-		retval, err = py.Send(x, u)
-
-	}
+	retval, err = py.SendInto(x, u)
 	if err != nil {
 		value, ok := py.StopValue(err)
 		if !ok {
@@ -705,7 +715,7 @@ func yieldFrom(frame *py.Frame) py.Object {
 	if frame.Lasti == 0 || int(frame.Lasti) >= len(frame.Code.Code) || len(frame.Stack) == 0 {
 		return nil
 	}
-	if OpCode(frame.Code.Code[frame.Lasti]) != YIELD_FROM {
+	if op := OpCode(frame.Code.Code[frame.Lasti]); op != YIELD_FROM && op != ASYNC_NEXT {
 		return nil
 	}
 	return frame.Stack[len(frame.Stack)-1]
@@ -807,6 +817,7 @@ func do_END_FINALLY(vm *Vm, arg int32) error {
 			panic("vm: Unexpected whyException in END_FINALLY")
 		case whyReturn, whyContinue:
 			vm.retval = vm.POP()
+			vm.frame.Yielded = false // as the finally block can have a yield
 		case whySilenced:
 			// An exception was silenced by 'with', we must
 			// manually unwind the EXCEPT_HANDLER block which was
@@ -858,17 +869,15 @@ func do_LOAD_BUILD_CLASS(vm *Vm, arg int32) error {
 // UNPACK_SEQUENCE).
 func do_SETUP_WITH(vm *Vm, delta int32) error {
 	mgr := vm.TOP()
-	// exit := py.ObjectLookupSpecial(mgr, "__exit__")
-	exit, err := py.GetAttrString(mgr, "__exit__")
-	if err != nil {
-		return err
+	enter := py.LookupSpecial(mgr, "__enter__")
+	if enter == nil {
+		return py.ExceptionNewf(py.TypeError, "'%s' object does not support the context manager protocol", mgr.Type().Name)
+	}
+	exit := py.LookupSpecial(mgr, "__exit__")
+	if exit == nil {
+		return py.ExceptionNewf(py.TypeError, "'%s' object does not support the context manager protocol (missed __exit__ method)", mgr.Type().Name)
 	}
 	vm.SET_TOP(exit)
-	// enter := py.ObjectLookupSpecial(mgr, "__enter__")
-	enter, err := py.GetAttrString(mgr, "__enter__")
-	if err != nil {
-		return err
-	}
 	res, err := py.Call(enter, nil, nil) // FIXME method for this?
 	if err != nil {
 		return err
@@ -898,6 +907,15 @@ func do_SETUP_WITH(vm *Vm, delta int32) error {
 // “zapped”, to prevent END_FINALLY from re-raising the
 // exception. (But non-local gotos should still be resumed.)
 func do_WITH_CLEANUP(vm *Vm, arg int32) error {
+	if err := do_WITH_CLEANUP_START(vm, arg); err != nil {
+		return err
+	}
+	return do_WITH_CLEANUP_FINISH(vm, arg)
+}
+
+// Does WITH_CLEANUP until the call of the exit function. It pushes the type of the
+// exception and the result of the call.
+func do_WITH_CLEANUP_START(vm *Vm, arg int32) error {
 	var exit_func py.Object
 
 	exc := vm.TOP()
@@ -947,17 +965,8 @@ func do_WITH_CLEANUP(vm *Vm, arg int32) error {
 		return err
 	}
 
-	wasErr := false
-	if exc != py.None {
-		wasErr, err = py.ObjectIsTrue(res)
-		if err != nil {
-			return err
-		}
-	}
-	if wasErr {
-		/* There was an exception and a True return */
-		vm.PUSH(py.Int(whySilenced))
-	}
+	vm.PUSH(exc)
+	vm.PUSH(res)
 	return nil
 }
 
@@ -970,6 +979,10 @@ func do_STORE_NAME(vm *Vm, namei int32) error {
 	if debugging {
 		debugf("STORE_NAME %v\n", vm.frame.Code.Names[namei])
 	}
+	if vm.frame.Namespace != nil {
+		_, err := py.SetItem(vm.frame.Namespace, py.String(vm.frame.Code.Names[namei]), vm.POP())
+		return err
+	}
 	vm.frame.Locals[vm.frame.Code.Names[namei]] = vm.POP()
 	return nil
 }
@@ -978,6 +991,13 @@ func do_STORE_NAME(vm *Vm, namei int32) error {
 // attribute of the code object.
 func do_DELETE_NAME(vm *Vm, namei int32) error {
 	name := vm.frame.Code.Names[namei]
+	if vm.frame.Namespace != nil {
+		_, err := py.DelItem(vm.frame.Namespace, py.String(name))
+		if err != nil && py.IsException(py.KeyError, err) {
+			return py.ExceptionNewf(py.NameError, nameErrorMsg, name)
+		}
+		return err
+	}
 	if _, ok := vm.frame.Locals[name]; !ok {
 		return py.ExceptionNewf(py.NameError, nameErrorMsg, name)
 	} else {
@@ -1210,12 +1230,22 @@ func do_IMPORT_FROM(vm *Vm, namei int32) error {
 	if err != nil {
 		// Catch AttributeError and rethrow as ImportError
 		if py.IsException(py.AttributeError, err) {
-			err = py.ExceptionNewf(py.ImportError, "cannot import name %s", name)
+			err = py.ExceptionNewf(py.ImportError, "cannot import name '%s' from '%s'", name, moduleName(module))
 		}
 		return err
 	}
 	vm.PUSH(res)
 	return nil
+}
+
+// moduleName returns the name of a module for an error.
+func moduleName(module py.Object) string {
+	if name, err := py.GetAttrString(module, "__name__"); err == nil {
+		if text, ok := name.(py.String); ok {
+			return string(text)
+		}
+	}
+	return "<unknown module name>"
 }
 
 // Increments bytecode counter by delta.
@@ -1359,9 +1389,7 @@ func do_LOAD_FAST(vm *Vm, var_num int32) error {
 		vm.PUSH(value)
 	} else {
 		varname := vm.frame.Code.Varnames[var_num]
-		return py.ExceptionNewf(py.NameError, nameErrorMsg, varname)
-		// FIXME ceval.c says this, but it python3.4 returns the above
-		// return py.ExceptionNewf(py.UnboundLocalError, unboundLocalErrorMsg, varname)
+		return py.ExceptionNewf(py.UnboundLocalError, unboundLocalErrorMsg, varname)
 	}
 	return nil
 }
@@ -1376,8 +1404,7 @@ func do_STORE_FAST(vm *Vm, var_num int32) error {
 func do_DELETE_FAST(vm *Vm, var_num int32) error {
 	if vm.frame.LocalVars[var_num] == nil {
 		varname := vm.frame.Code.Varnames[var_num]
-		return py.ExceptionNewf(py.NameError, nameErrorMsg, varname)
-		// FIXME ceval.c says this return py.ExceptionNewf(py.UnboundLocalError, unboundLocalErrorMsg, varname)
+		return py.ExceptionNewf(py.UnboundLocalError, unboundLocalErrorMsg, varname)
 	} else {
 		vm.frame.LocalVars[var_num] = nil
 	}
@@ -1434,6 +1461,12 @@ func do_LOAD_CLASSDEREF(vm *Vm, i int32) error {
 	name, _ := _var_name(vm, i)
 
 	// Lookup in locals
+	if vm.frame.Namespace != nil {
+		if obj, ok := vm.frame.LookupNamespace(name); ok {
+			vm.PUSH(obj)
+			return nil
+		}
+	}
 	if obj, ok := vm.frame.Locals[name]; ok {
 		vm.PUSH(obj)
 		return nil
@@ -1489,6 +1522,11 @@ func (vm *Vm) raise(exc, cause py.Object) error {
 				return err
 			}
 			exc = res
+		}
+		if _, ok := exc.(*py.Exception); !ok {
+			if class, ok := exc.(*py.Type); !ok || !py.ExceptionClassCheck(class) {
+				return py.ExceptionNewf(py.TypeError, "exceptions must derive from BaseException")
+			}
 		}
 		excException := py.MakeException(exc)
 		if debugging {
@@ -1564,17 +1602,18 @@ func _make_function(vm *Vm, argc int32, opcode OpCode) {
 
 	if num_annotations > 0 {
 		names := vm.POP().(py.Tuple) // names of args with annotations
-		anns := py.NewStringDict()
+		anns := py.NewDict()
 		name_ix := int32(len(names))
 		if num_annotations != name_ix+1 {
 			panic("vm: num_annotations wrong - corrupt bytecode?")
 		}
-		for name_ix > 0 {
-			name_ix--
-			name := names[name_ix]
-			value := vm.POP()
-			anns[string(name.(py.String))] = value
+		values := vm.frame.Stack[len(vm.frame.Stack)-len(names):]
+		for i, name := range names {
+			if err := anns.Set(name, values[i]); err != nil {
+				panic(err)
+			}
 		}
+		vm.DROPN(len(names))
 		function.Annotations = anns
 	}
 
@@ -1680,8 +1719,18 @@ func EvalGetFuncName(fn py.Object) string {
 	switch x := fn.(type) {
 	case *py.Method:
 		return x.Name
+	case *py.BoundMethod:
+		return EvalGetFuncName(x.Method)
+	case *py.Type:
+		if !x.IsInstance() {
+			return x.Name
+		}
+		return x.Type().Name
 	case *py.Function:
-		return x.Name
+		if module, ok := x.Globals["__name__"].(py.String); ok {
+			return string(module) + "." + x.Code.FullName()
+		}
+		return x.Code.FullName()
 	default:
 		return fn.Type().Name
 	}
@@ -1691,9 +1740,7 @@ func EvalGetFuncName(fn py.Object) string {
 // function object
 func EvalGetFuncDesc(fn py.Object) string {
 	switch fn.(type) {
-	case *py.Method:
-		return "()"
-	case *py.Function:
+	case *py.Method, *py.BoundMethod, *py.Function, *py.Type:
 		return "()"
 	default:
 		return " object"
@@ -1711,7 +1758,7 @@ func callInternal(fn py.Object, args py.Tuple, kwargs py.StringDict, f *py.Frame
 			return f.Globals, nil
 		case py.InternalMethodLocals:
 			f.FastToLocals()
-			return f.Locals, nil
+			return localsInOrder(f), nil
 		case py.InternalMethodImport:
 			return py.BuiltinImport(f.Context, nil, args, kwargs, f.Globals)
 		case py.InternalMethodEval:
@@ -1739,9 +1786,12 @@ func callInternal(fn py.Object, args py.Tuple, kwargs py.StringDict, f *py.Frame
 			switch len(args) {
 			case 0:
 				f.FastToLocals()
-				return f.Locals, nil
+				return localsInOrder(f), nil
 			case 1:
 				attr, err := py.GetAttrString(args[0], "__dict__")
+				if err != nil && py.IsException(py.AttributeError, err) {
+					return nil, py.ExceptionNewf(py.TypeError, "vars() argument must have __dict__ attribute")
+				}
 				if err != nil {
 					return nil, err
 				}
@@ -1782,46 +1832,47 @@ func (vm *Vm) Call(argc int32, starArgs py.Object, starKwargs py.Object) error {
 	const multipleValues = "%s%s got multiple values for keyword argument '%s'"
 
 	// if debugging { debugf("Call %T %v with args = %v, kwargsTuple = %v\n", fnObj, fnObj, args, kwargsTuple) }
-	var kwargs py.StringDict
+	var keywords py.Keywords
 	if len(kwargsTuple) > 0 {
-		// Convert kwargsTuple into dictionary
+		// Convert kwargsTuple into keywords
 		if len(kwargsTuple)%2 != 0 {
 			panic("vm: Odd length kwargsTuple")
 		}
-		kwargs = py.NewStringDict()
+		n := len(kwargsTuple) / 2
+		keywords.Names, keywords.Values = make([]string, 0, n), make([]py.Object, 0, n)
 		for i := 0; i < len(kwargsTuple); i += 2 {
-			kPy, ok := kwargsTuple[i].(py.String)
+			name, ok := kwargsTuple[i].(py.String)
 			if !ok {
 				return py.ExceptionNewf(py.TypeError, "keywords must be strings")
 			}
-			k := string(kPy)
-			v := kwargsTuple[i+1]
-			if _, ok := kwargs[k]; ok {
-				return py.ExceptionNewf(py.TypeError, multipleValues, EvalGetFuncName(fn), EvalGetFuncDesc(fn), k)
+			if keywords.Has(string(name)) {
+				return py.ExceptionNewf(py.TypeError, multipleValues, EvalGetFuncName(fn), EvalGetFuncDesc(fn), string(name))
 			}
-			kwargs[k] = v
+			keywords.Add(string(name), kwargsTuple[i+1])
 		}
 	}
 
 	// Update with starKwargs if any
 	if starKwargs != nil {
-		if kwargs == nil {
-			kwargs = py.NewStringDict()
-		}
-		// FIXME should be some sort of dictionary iterator...
 		mapping, err := py.MakeMapping(starKwargs)
 		if err != nil {
 			return err
 		}
-		starKwargsDict, err := py.DictCheck(mapping)
-		if err != nil {
-			return py.ExceptionNewf(py.TypeError, "argument after ** must be a dict with strings as keys, not '%s'", starKwargs.Type().Name)
-		}
-		for k, v := range starKwargsDict {
-			if _, ok := kwargs[k]; ok {
-				return py.ExceptionNewf(py.TypeError, multipleValues, EvalGetFuncName(fn), EvalGetFuncDesc(fn), k)
+		keys := mapping.Keys()
+		given := keywords.Len()
+		for _, key := range keys {
+			name, ok := py.Native(key).(py.String)
+			if !ok {
+				return py.ExceptionNewf(py.TypeError, "keywords must be strings")
 			}
-			kwargs[k] = v
+			value, _, err := mapping.Get(key)
+			if err != nil {
+				return err
+			}
+			if given > 0 && (py.Keywords{Names: keywords.Names[:given]}).Has(string(name)) {
+				return py.ExceptionNewf(py.TypeError, multipleValues, EvalGetFuncName(fn), EvalGetFuncDesc(fn), string(name))
+			}
+			keywords.Add(string(name), value)
 		}
 	}
 
@@ -1852,7 +1903,7 @@ func (vm *Vm) Call(argc int32, starArgs py.Object, starKwargs py.Object) error {
 		}
 	}
 	if isFunction {
-		obj, err := EvalCode(function.Context, function.Code, function.Globals, function.Code.NewLocals(), args, kwargs, function.Defaults, function.KwDefaults, function.Closure)
+		obj, err := evalKeywords(function.Context, function.Code, function.Globals, function.Code.NewLocals(), args, keywords, function.Defaults, function.KwDefaults, function.Closure)
 		if err != nil {
 			return err
 		}
@@ -1862,10 +1913,17 @@ func (vm *Vm) Call(argc int32, starArgs py.Object, starKwargs py.Object) error {
 
 	// log.Printf("%s(args=%#v, kwargs=%#v)", EvalGetFuncName(fn), args, kwargs)
 	// Call the function pushing the return on the stack
+	kwargs := keywords.StringDict()
 	if err := vm.limits.Call(fn, args, kwargs); err != nil {
 		return err
 	}
-	obj, err := callInternal(fn, args, kwargs, vm.frame)
+	var obj py.Object
+	var err error
+	if caller, ok := fn.(py.I_callKeywords); ok && keywords.Len() > 1 {
+		obj, err = caller.CallKeywords(args, keywords)
+	} else {
+		obj, err = callInternal(fn, args, kwargs, vm.frame)
+	}
 	if err != nil {
 		return err
 	}
@@ -2222,7 +2280,7 @@ func formatMissing(kind string, co *py.Code, names []string) error {
 	}
 	return py.ExceptionNewf(py.TypeError,
 		"%s() missing %d required %s argument%s: %s",
-		co.Name,
+		co.FullName(),
 		len(names),
 		kind,
 		pluralSuffix(len(names) != 1),
@@ -2280,7 +2338,7 @@ func tooManyPositional(co *py.Code, given, defcount int, fastlocals []py.Object)
 	}
 	return py.ExceptionNewf(py.TypeError,
 		"%s() takes %s positional argument%s but %d%s %s given",
-		co.Name,
+		co.FullName(),
 		sig,
 		pluralSuffix(plural),
 		given,
@@ -2296,9 +2354,14 @@ func tooManyPositional(co *py.Code, given, defcount int, fastlocals []py.Object)
 //
 // This is the equivalent of PyEval_EvalCode with closure support
 func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args []py.Object, kws py.StringDict, defs []py.Object, kwdefs py.StringDict, closure py.Tuple) (retval py.Object, err error) {
+	return evalKeywords(ctx, co, globals, locals, args, py.KeywordsOf(kws), defs, kwdefs, closure)
+}
+
+// evalKeywords is EvalCode with keyword arguments that have an order.
+func evalKeywords(ctx py.Context, co *py.Code, globals, locals py.StringDict, args []py.Object, keywords py.Keywords, defs []py.Object, kwdefs py.StringDict, closure py.Tuple) (retval py.Object, err error) {
 	total_args := int(co.Argcount + co.Kwonlyargcount)
 	n := len(args)
-	var kwdict py.StringDict
+	var kwdict *py.Dict
 
 	if globals == nil {
 		return nil, py.ExceptionNewf(py.SystemError, "PyEval_EvalCodeEx: nil globals")
@@ -2314,7 +2377,7 @@ func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args [
 
 	/* Parse arguments. */
 	if co.Flags&py.CO_VARKEYWORDS != 0 {
-		kwdict = py.NewStringDict()
+		kwdict = py.NewDict()
 		i := total_args
 		if co.Flags&py.CO_VARARGS != 0 {
 			i++
@@ -2329,29 +2392,48 @@ func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args [
 	}
 	if co.Flags&py.CO_VARARGS != 0 {
 		u := make(py.Tuple, len(args)-n)
+		if len(u) > 0 {
+			if err := py.ContextLimits(ctx).Build(len(u)); err != nil {
+				return nil, err
+			}
+		}
 		fastlocals[total_args] = u
 		for i := n; i < len(args); i++ {
 			u[i-n] = args[i]
 		}
 	}
-	if len(kws) > 0 {
-		for keyword, value := range kws {
-			j := 0
-			for ; j < total_args; j++ {
-				if co.Varnames[j] == keyword {
-					goto kw_found
+	posonly := int(co.Posonlyargcount)
+	for i, keyword := range keywords.Names {
+		value := keywords.Values[i]
+		j := posonly
+		for j < total_args && co.Varnames[j] != keyword {
+			j++
+		}
+		switch {
+		case j < total_args && fastlocals[j] != nil:
+			return nil, py.ExceptionNewf(py.TypeError, "%s() got multiple values for argument '%s'", co.FullName(), keyword)
+		case j < total_args:
+			fastlocals[j] = value
+		case kwdict != nil:
+			if err := kwdict.Set(py.String(keyword), value); err != nil {
+				return nil, err
+			}
+		default:
+			var wrong []string
+			for _, name := range co.Varnames[:posonly] {
+				if keywords.Has(name) {
+					wrong = append(wrong, name)
 				}
 			}
-			if j >= total_args && kwdict == nil {
-				return nil, py.ExceptionNewf(py.TypeError, "%s() got an unexpected keyword argument '%s'", co.Name, keyword)
+			if wrong != nil {
+				return nil, py.ExceptionNewf(py.TypeError, "%s() got some positional-only arguments passed as keyword arguments: '%s'", co.FullName(), strings.Join(wrong, ", "))
 			}
-			kwdict[keyword] = value
-			continue
-		kw_found:
-			if fastlocals[j] != nil {
-				return nil, py.ExceptionNewf(py.TypeError, "%s() got multiple values for argument '%s'", co.Name, keyword)
-			}
-			fastlocals[j] = value
+			return nil, py.ExceptionNewf(py.TypeError, "%s() got an unexpected keyword argument '%s'", co.FullName(), keyword)
+		}
+	}
+	if kwdict != nil && kwdict.Len() > 0 {
+		if err := py.ContextLimits(ctx).Entries(kwdict.Len()); err != nil {
+			return nil, err
 		}
 	}
 	if len(args) > int(co.Argcount) && co.Flags&py.CO_VARARGS == 0 {
@@ -2425,6 +2507,15 @@ func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args [
 		}
 		return py.NewGenerator(f), nil
 	}
+	if co.Flags&(py.CO_COROUTINE|py.CO_ASYNC_GENERATOR) != 0 {
+		if err := py.ContextLimits(ctx).Generator(); err != nil {
+			return nil, err
+		}
+		if co.Flags&py.CO_ASYNC_GENERATOR != 0 {
+			return py.NewAsyncGenerator(f), nil
+		}
+		return py.NewGenerator(f), nil
+	}
 
 	retval, err = RunFrame(f)
 	if err == nil {
@@ -2433,9 +2524,29 @@ func EvalCode(ctx py.Context, co *py.Code, globals, locals py.StringDict, args [
 	return retval, err
 }
 
+// RunClassBody runs the code of a class. The names that it makes are in namespace, which
+// the metaclass has made with __prepare__. It returns the cell for the class, or None.
+func RunClassBody(ctx py.Context, co *py.Code, globals py.StringDict, namespace py.Object, closure py.Tuple) (py.Object, error) {
+	f := py.NewFrame(ctx, globals, nil, co, closure)
+	f.Namespace = namespace
+	for i := range co.Cellvars {
+		f.CellAndFreeVars[i] = py.NewCell(nil)
+	}
+	for i := range co.Freevars {
+		f.CellAndFreeVars[len(co.Cellvars)+i] = closure[i]
+	}
+	res, err := RunFrame(f)
+	if err == nil {
+		f.Release()
+	}
+	return res, err
+}
+
 // Write the py global to avoid circular import
 func init() {
 	py.VmEvalCode = EvalCode
+	py.VmEvalKeywords = evalKeywords
 	py.VmRunFrame = RunFrame
 	py.VmYieldFrom = yieldFrom
+	py.VmFinishedYieldFrom = finishedYieldFrom
 }
