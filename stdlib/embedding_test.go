@@ -83,7 +83,7 @@ func TestDeadline(t *testing.T) {
 		"own list":     "class A(list):\n  def __iter__(s):\n    while True: yield 1\nlist(A())",
 		"own int":      "class A(int):\n  def __add__(s, o):\n    while True: pass\nsum([A(1)], A(2))",
 		"own dict":     "class A(dict):\n  def __missing__(s, k):\n    while True: pass\nA()[1]",
-		"reversed":     "class A:\n  def __len__(s): return 10**12\n  def __getitem__(s, i): return 1\nfor x in reversed(A()): pass",
+		"reversed":     "class A:\n  def __len__(s): return 10**9\n  def __getitem__(s, i): return 1\nfor x in reversed(A()): pass",
 		"subclass":     "class A:\n  def __init_subclass__(c):\n    while True: pass\nclass B(A): pass",
 		"metaclass":    "class A(type):\n  def __call__(c):\n    while True: pass\nclass B(metaclass=A): pass\nB()",
 		"heapq":        "import heapq\nheapq.nlargest(3, iter(int, 1))",
