@@ -7,7 +7,7 @@
 This is a fork of [go-python/gpython](https://github.com/go-python/gpython), which is no longer maintained.
 
 gpython is a part re-implementation, part port of the Python 3.4
-interpreter in Go.  Although there are many areas of improvement,
+interpreter in Go, with much of what was added up to Python 3.12.  Although there are many areas of improvement,
 it stands as an noteworthy achievement in capability and potential.
  
 gpython includes:
@@ -16,7 +16,7 @@ gpython includes:
   * runtime and high-level convenience functions
   * multi-context interpreter instancing
   * easy embedding into your Go application
-  * interactive mode (REPL) ([try online!](https://gpython.org))
+  * interactive mode (REPL) ([try the original online](https://gpython.org), which has less than this fork)
 
 
 gpython does not include all python modules, as many of the core
@@ -26,7 +26,7 @@ modules are written in C not python. See [Modules](#modules) for those it has.
 
 With Go installed:
 
-    go install github.com/donseba/gpython
+    go install github.com/donseba/gpython@latest
 
 ## Objectives
 
@@ -42,7 +42,8 @@ capable (or lesser known) alternatives.
 ## Status
 
 gpython currently:
- - Parses all the code in the Python 3.4 distribution
+ - Parses Python 3.4 and much of what came later. `async` and `await` are keywords, so
+   code of Python 3.4 that uses them as names does not work
  - Runs Python 3 for the modules that are currently supported
  - Supports concurrent multi-interpreter ("multi-context") execution
 
@@ -132,10 +133,16 @@ errors, also of most syntax errors, are those of CPython 3.12. Also added: `matc
 `async` and `await`, `__slots__`, `def f(a, /)`, private names such as `self.__x`,
 `with (...)` over more lines, and exception groups. Keyword arguments and the attributes
 of an object keep their order.
+
 Not supported:
 
   * `@` as an operator, `except*`, `def f[T](x)` and `type X = ...`
-  * `bytearray` and `memoryview`, and most methods of `bytes`
+  * the same quotes inside an f-string as around it, and decorators such as `@x[0]`
+  * `bytearray` and `memoryview`, and most methods of `bytes` and its `%`
+  * `__del__`, `breakpoint()`, `slice.indices()` and `traceback.tb_lineno`
+  * `string.Template`, `time.strftime` and `time.strptime`. `datetime` does have them
+  * modules that are not in the list above, such as `contextlib`, `io`, `decimal`,
+    `pathlib`, `logging` and `threading`
   * a warning for a coroutine that was never awaited
   * an instance with its own `__hash__` as the same key as a `str` or a number
   * generators that are not finished are not closed by themselves, so their `finally`
@@ -171,6 +178,6 @@ or on the [Gophers Slack](https://gophers.slack.com/) in the `#go-python` channe
 
 ## License
 
-This is licensed under the MIT licence, however it contains code which
-was ported fairly directly directly from the CPython source code under
+This is licensed under the [BSD 3-Clause license](LICENSE), however it contains code which
+was ported fairly directly from the CPython source code under
 the [PSF LICENSE](https://github.com/python/cpython/blob/main/LICENSE).
