@@ -83,6 +83,8 @@ type compiler struct {
 	parent      *compiler
 	depth       int
 	interactive bool
+	// Whether annotations stay text: from __future__ import annotations
+	textAnnotations bool
 }
 
 // Set in py to avoid circular import
@@ -112,7 +114,14 @@ func Compile(src, srcDesc string, mode py.CompileMode, futureFlags int, dont_inh
 	if err != nil {
 		return nil, err
 	}
-	return compileTree(Ast, srcDesc, futureFlags, dont_inherit)
+	code, err := compileTree(Ast, srcDesc, futureFlags, dont_inherit)
+	if e, ok := err.(*py.Exception); ok && e.Dict["text"] == py.String("") {
+		// The tree does not have the source, which is in the error
+		line, _ := e.Dict["lineno"].(py.Int)
+		offset, _ := e.Dict["offset"].(py.Int)
+		return nil, py.MakeSyntaxError(e, srcDesc, int(line), int(offset)-1, parser.SourceLine(src, int(line)))
+	}
+	return code, err
 }
 
 // CompileAst compiles a tree of parser.Parse, for a program that changes the
@@ -152,6 +161,7 @@ func newCompiler(parent *compiler, scopeType compilerScopeType) *compiler {
 	if parent != nil {
 		c.depth = parent.depth + 1
 		c.Filename = parent.Filename
+		c.textAnnotations = parent.textAnnotations
 	}
 	return c
 }
@@ -213,9 +223,13 @@ func (c *compiler) compileAst(Ast ast.Ast, filename string, futureFlags int, don
 	c.SetLineno(Ast)
 	switch node := Ast.(type) {
 	case *ast.Module:
-		c.Stmts(c.docString(node.Body, false))
+		c.textAnnotations = hasFutureAnnotations(node.Body)
+		body := c.docString(node.Body, false)
+		c.setupAnnotations(body)
+		c.Stmts(body)
 	case *ast.Interactive:
 		c.interactive = true
+		c.setupAnnotations(node.Body)
 		c.Stmts(node.Body)
 	case *ast.Expression:
 		c.Expr(node.Body)
@@ -252,7 +266,9 @@ func (c *compiler) compileAst(Ast ast.Ast, filename string, futureFlags int, don
 		c.NameOp("__qualname__", ast.Store)
 
 		/* compile the body proper */
-		c.Stmts(c.docString(node.Body, false))
+		body := c.docString(node.Body, false)
+		c.setupAnnotations(body)
+		c.Stmts(body)
 
 		if SymTable.NeedsClassClosure {
 			/* return the (empty) __class__ cell */
@@ -572,6 +588,7 @@ func (c *compiler) setQualname() {
 	} else {
 		c.qualname = c.Code.Name
 	}
+	c.Code.Qualname = c.qualname
 }
 
 // Compile a function
@@ -605,7 +622,7 @@ func (c *compiler) compileFunc(compilerScope compilerScopeType, Ast ast.Ast, Arg
 	addAnnotation := func(args ...*ast.Arg) {
 		for _, arg := range args {
 			if arg != nil && arg.Annotation != nil {
-				c.Expr(arg.Annotation)
+				c.annotation(arg.Annotation)
 				annotations = append(annotations, py.String(arg.Arg))
 			}
 		}
@@ -615,7 +632,7 @@ func (c *compiler) compileFunc(compilerScope compilerScopeType, Ast ast.Ast, Arg
 	addAnnotation(Args.Kwonlyargs...)
 	addAnnotation(Args.Kwarg)
 	if Returns != nil {
-		c.Expr(Returns)
+		c.annotation(Returns)
 		annotations = append(annotations, py.String("return"))
 	}
 	num_annotations := uint32(len(annotations))
@@ -1066,11 +1083,11 @@ func (c *compiler) Stmt(stmt ast.Stmt) {
 		// Target     Expr
 		// Annotation Expr
 		// Value      Expr
-		// The annotation is not used
 		if node.Value != nil {
 			c.Expr(node.Value)
 			c.Expr(node.Target)
 		}
+		c.variableAnnotation(node)
 	case *ast.AugAssign:
 		// Target Expr
 		// Op     OperatorNumber

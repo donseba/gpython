@@ -242,7 +242,7 @@ func TestLex(t *testing.T) {
 			{NUMBER, py.Int(1), ast.Pos{1, 0}},
 			{ENDMARKER, nil, ast.Pos{1, 1}},
 		}},
-		{"01", "illegal decimal with leading zero 1:0", "eval", LexTokens{
+		{"01", "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers 1:1", "eval", LexTokens{
 			{EVAL_INPUT, nil, ast.Pos{0, 0}},
 		}},
 		{"1", "", "exec", LexTokens{
@@ -259,7 +259,7 @@ func TestLex(t *testing.T) {
 			{NEWLINE, nil, ast.Pos{1, 5}},
 			{ENDMARKER, nil, ast.Pos{1, 5}},
 		}},
-		{"01", "illegal decimal with leading zero 1:0", "exec", LexTokens{
+		{"01", "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers 1:1", "exec", LexTokens{
 			{FILE_INPUT, nil, ast.Pos{0, 0}},
 		}},
 		{"1\n 2\r\n  3\r\n4\n", "", "exec", LexTokens{
@@ -278,7 +278,7 @@ func TestLex(t *testing.T) {
 			{NEWLINE, nil, ast.Pos{4, 1}},
 			{ENDMARKER, nil, ast.Pos{5, 0}},
 		}},
-		{"if 1:\n  pass \n pass\n", "Inconsistent indent 3:1", "exec", LexTokens{
+		{"if 1:\n  pass \n pass\n", "unindent does not match any outer indentation level 3:2", "exec", LexTokens{
 			{FILE_INPUT, nil, ast.Pos{0, 0}},
 			{IF, nil, ast.Pos{1, 0}},
 			{NUMBER, py.Int(1), ast.Pos{1, 3}},
@@ -338,7 +338,7 @@ func TestLex(t *testing.T) {
 			{NUMBER, py.Complex(complex(0, 6.1)), ast.Pos{1, 13}},
 			{ENDMARKER, nil, ast.Pos{1, 17}},
 		}},
-		{"001", "illegal decimal with leading zero 1:0", "eval", LexTokens{
+		{"001", "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers 1:1", "eval", LexTokens{
 			{EVAL_INPUT, nil, ast.Pos{0, 0}},
 		}},
 		{"u'''1\n2\n'''", "", "eval", LexTokens{
@@ -346,7 +346,7 @@ func TestLex(t *testing.T) {
 			{STRING, py.String("1\n2\n"), ast.Pos{1, 0}},
 			{ENDMARKER, nil, ast.Pos{3, 3}},
 		}},
-		{"\"hello\n", "EOL while scanning string literal 1:1", "eval", LexTokens{
+		{"\"hello\n", "unterminated string literal (detected at line 1) 1:2", "eval", LexTokens{
 			{EVAL_INPUT, nil, ast.Pos{0, 0}},
 		}},
 		{"1 >>-3\na <<=+12", "", "eval", LexTokens{
@@ -362,7 +362,7 @@ func TestLex(t *testing.T) {
 			{NUMBER, py.Int(12), ast.Pos{2, 6}},
 			{ENDMARKER, nil, ast.Pos{2, 8}},
 		}},
-		{"$asdasd", "invalid syntax 1:0", "eval", LexTokens{
+		{"$asdasd", "invalid syntax 1:1", "eval", LexTokens{
 			{EVAL_INPUT, nil, ast.Pos{0, 0}},
 		}},
 		{"if True:\n   pass\n\n", "", "single", LexTokens{
@@ -579,17 +579,17 @@ func TestLexerReadNumber(t *testing.T) {
 		{"break", eof, py.Object(nil), "break"},
 
 		{"0o0", NUMBER, py.Int(0), ""},
-		{"0O765a", NUMBER, py.Int(0765), "a"},
-		{"0o0007779", NUMBER, py.Int(0777), "9"},
+		{"0O765a", eofError, nil, "0O765a"},
+		{"0o0007779", eofError, nil, "0o0007779"},
 
 		{"0x0", NUMBER, py.Int(0), ""},
-		{"0XaBcDeFg", NUMBER, py.Int(0xABCDEF), "g"},
-		{"0x000123z", NUMBER, py.Int(0x123), "z"},
+		{"0XaBcDeFg", eofError, nil, "0XaBcDeFg"},
+		{"0x000123z", eofError, nil, "0x000123z"},
 		{"0x0b", NUMBER, py.Int(11), ""},
 
 		{"0b0", NUMBER, py.Int(0), ""},
 		{"0B100", NUMBER, py.Int(4), ""},
-		{"0B0001112", NUMBER, py.Int(7), "2"},
+		{"0B0001112", eofError, nil, "0B0001112"},
 
 		{"1.", NUMBER, py.Float(1), ""},
 		{".1", NUMBER, py.Float(.1), ""},

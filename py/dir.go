@@ -68,7 +68,15 @@ func Dir(v Object, limits *Limits) (*List, error) {
 		add(x.Dict)
 		addClass(x.Type())
 		names["__dict__"] = true
-		return sortedNames(names), nil
+		if x.value == nil {
+			return sortedNames(names), nil
+		}
+	case *List, *Dict, *Set, *Deque:
+		if object := subclassedOf(v); object != nil {
+			add(object.dict)
+			names["__dict__"] = true
+		}
+		addClass(v.Type())
 	case IGetDict:
 		add(x.GetDict())
 		addClass(v.Type())
@@ -76,7 +84,7 @@ func Dir(v Object, limits *Limits) (*List, error) {
 		addClass(v.Type())
 	}
 	// The special methods that are written in Go
-	typ := reflect.TypeOf(v)
+	typ := reflect.TypeOf(Native(v))
 	for i := 0; i < typ.NumMethod(); i++ {
 		name := typ.Method(i).Name
 		if strings.HasPrefix(name, "M__") && strings.HasSuffix(name, "__") {

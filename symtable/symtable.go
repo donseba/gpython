@@ -266,9 +266,11 @@ func (st *SymTable) Parse(Ast ast.Ast) {
 			st.Parse(node.Value)
 			return false
 		case *ast.AnnAssign:
-			// The annotation is not used, but it does make the name local
 			st.Parse(node.Target)
 			st.Parse(node.Value)
+			if st.Type != FunctionBlock {
+				st.Parse(node.Annotation) // in a function it is not used
+			}
 			return false
 		case *ast.FunctionDef:
 			// Add the function name to the SymTable

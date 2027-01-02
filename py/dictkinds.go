@@ -32,6 +32,14 @@ func newKind(class *Type) *Dict {
 
 // missing returns the value of a key that is not in the dict.
 func (d *Dict) missing(key Object) (Object, error) {
+	if d.object != nil {
+		if fn := d.object.class.scripted("__missing__"); fn != nil {
+			if _, err := hashKey(key); err != nil {
+				return nil, err
+			}
+			return call1(fn, d, key)
+		}
+	}
 	switch d.class {
 	case CounterType:
 		if _, err := hashKey(key); err != nil {

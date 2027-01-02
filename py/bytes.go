@@ -51,6 +51,7 @@ func BytesNew(metatype *Type, args Tuple, kwargs StringDict) (res Object, err er
 		return Bytes{}, nil
 	}
 
+	x = Native(x)
 	if s, ok := x.(String); ok {
 		// Encode via the codec registry
 		if encoding == nil {
@@ -297,6 +298,34 @@ func init() {
 If the optional argument count is given, only the first count occurrences are
 replaced.`)
 
+}
+
+// M__len__ returns the number of bytes
+func (a Bytes) M__len__() (Object, error) { return Int(len(a)), nil }
+
+// M__getitem__ returns a byte as an int, or a part
+func (a Bytes) M__getitem__(key Object) (Object, error) {
+	if slice, ok := key.(*Slice); ok {
+		start, _, step, length, err := slice.GetIndices(len(a))
+		if err != nil {
+			return nil, err
+		}
+		out := make(Bytes, length)
+		for i := range out {
+			out[i] = a[start+i*step]
+		}
+		return out, nil
+	}
+	i, err := itemIndex(key, len(a), "byte")
+	if err != nil {
+		return nil, err
+	}
+	return Int(a[i]), nil
+}
+
+// M__iter__ goes over the bytes as ints
+func (a Bytes) M__iter__() (Object, error) {
+	return NewIterator(a), nil
 }
 
 func (a Bytes) M__bool__() (Object, error) { return NewBool(len(a) > 0), nil }

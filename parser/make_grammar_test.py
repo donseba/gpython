@@ -30,7 +30,7 @@ inp = [
     ("b'abc'", "eval"),
     ("b'abc' b'''123'''", "eval"),
     ("1234", "eval"),
-    ("01234", "eval", SyntaxError, "illegal decimal with leading zero"),
+    ("01234", "eval", SyntaxError, "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers"),
     ("1234d", "eval", SyntaxError, "invalid syntax"),
     ("1234d", "exec", SyntaxError),
     ("1234d", "single", SyntaxError),
@@ -196,7 +196,7 @@ inp = [
 
     # statements
     ("del a,b", "exec"),
-    ("del *a,*b", "exec"),
+    ("del *a,*b", "exec", SyntaxError, "cannot delete starred"),
     ("pass", "exec"),
     ("break", "exec"),
     ("continue", "exec"),
@@ -370,7 +370,7 @@ with x as y, a as b, c, d as e:
 
     # Assign
     ("a = b", "exec"),
-    ("a = 007", "exec", SyntaxError, "illegal decimal with leading zero"),
+    ("a = 007", "exec", SyntaxError, "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers"),
     ("a = b = c", "exec"),
     ("a, b = 1, 2", "exec"),
     ("a, b = c, d = 1, 2", "exec"),

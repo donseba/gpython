@@ -47,7 +47,7 @@ func builtinEvalOrExec(ctx py.Context, args py.Tuple, kwargs, currentLocals, cur
 
 	var codeStr string
 	var code *py.Code
-	switch x := cmd.(type) {
+	switch x := py.Native(cmd).(type) {
 	case *py.Code:
 		code = x
 	case py.String:
@@ -128,7 +128,7 @@ func builtinSuper(args py.Tuple, kwargs py.StringDict, f *py.Frame) (py.Object, 
 		}
 	}
 	if class == nil {
-		return nil, py.ExceptionNewf(py.RuntimeError, "super(): __class__ cell not found")
+		return nil, py.ExceptionNewf(py.RuntimeError, "super(): no arguments")
 	}
 	if self == nil {
 		return nil, py.ExceptionNewf(py.RuntimeError, "super(): no arguments")

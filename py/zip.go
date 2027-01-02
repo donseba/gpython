@@ -37,7 +37,7 @@ func ZipTypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 		item := args[i]
 		iter, err := Iter(item)
 		if err != nil {
-			return nil, ExceptionNewf(TypeError, "zip argument #%d must support iteration", i+1)
+			return nil, err
 		}
 		itTuple[i] = iter
 	}

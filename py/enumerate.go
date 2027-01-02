@@ -4,17 +4,11 @@
 
 package py
 
-// A python Enumerate object
+// A python Enumerate object. Start is the number of the next item.
 type Enumerate struct {
 	Iterable Object
 	Start    Int
 	depth    int
-}
-
-// A python Enumerate iterator
-type EnumerateIterator struct {
-	Enumerate
-	Index Int
 }
 
 var EnumerateType = NewTypeX("enumerate", `enumerate(iterable, start=0)
@@ -22,16 +16,9 @@ var EnumerateType = NewTypeX("enumerate", `enumerate(iterable, start=0)
 Return an enumerate object.`,
 	EnumerateNew, nil)
 
-var EnumerateIteratorType = NewType("enumerate_iterator", `enumerate_iterator object`)
-
 // Type of this object
 func (e *Enumerate) Type() *Type {
 	return EnumerateType
-}
-
-// Type of this object
-func (ei *EnumerateIterator) Type() *Type {
-	return EnumerateIteratorType
 }
 
 // EnumerateTypeNew
@@ -62,32 +49,19 @@ func EnumerateNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error)
 	return &Enumerate{Iterable: iter, Start: startIndex, depth: depth}, nil
 }
 
-// Enumerate iterator
+// An Enumerate is its own iterator
 func (e *Enumerate) M__iter__() (Object, error) {
-	return &EnumerateIterator{
-		Enumerate: *e,
-		Index:     e.Start,
-	}, nil
+	return e, nil
 }
 
-// EnumerateIterator iterator
-func (ei *EnumerateIterator) M__iter__() (Object, error) {
-	return ei, nil
-}
-
-// EnumerateIterator iterator next
-func (ei *EnumerateIterator) M__next__() (Object, error) {
-	value, err := Next(ei.Enumerate.Iterable)
+func (e *Enumerate) M__next__() (Object, error) {
+	value, err := Next(e.Iterable)
 	if err != nil {
 		return nil, err
 	}
-	res := make(Tuple, 2)
-	res[0] = ei.Index
-	res[1] = value
-	ei.Index += 1
-	return res, nil
+	index := e.Start
+	e.Start++
+	return Tuple{index, value}, nil
 }
 
-// Check interface is satisfied
-var _ I__iter__ = (*Enumerate)(nil)
-var _ I_iterator = (*EnumerateIterator)(nil)
+var _ I_iterator = (*Enumerate)(nil)

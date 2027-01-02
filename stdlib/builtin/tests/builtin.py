@@ -360,7 +360,7 @@ ok = False
 try:
     print("hello", sep=1, end="!")
 except TypeError as e:
-    if e.args[0] != "print() argument 1 must be str, not int":
+    if e.args[0] != "sep must be None or a string, not int":
         raise
     ok = True
 assert ok, "TypeError not raised"
@@ -368,7 +368,7 @@ assert ok, "TypeError not raised"
 try:
     print("hello", sep=",", end=1)
 except TypeError as e:
-    if e.args[0] != "print() argument 2 must be str, not int":
+    if e.args[0] != "end must be None or a string, not int":
       raise
     ok = True
 assert ok, "TypeError not raised"
@@ -376,7 +376,7 @@ assert ok, "TypeError not raised"
 try:
     print("hello", sep=",", end="!", file=1)
 except AttributeError as e:
-    if e.args[0] != "'int' has no attribute 'write'":
+    if e.args[0] != "'int' object has no attribute 'write'":
        raise
     ok = True
 assert ok, "AttributeError not raised"
@@ -500,7 +500,7 @@ assert [e for e in zip(a, b)] == [(3,8), (4,9), (5,10), (6,11), (7,12)]
 try:
     zip(1,2,3)
 except TypeError as e:
-    if e.args[0] != "zip argument #1 must support iteration":
+    if e.args[0] != "'int' object is not iterable":
         raise
     ok = True
 assert ok, "TypeError not raised"

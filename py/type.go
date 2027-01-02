@@ -15,6 +15,7 @@ package py
 import (
 	"fmt"
 	"log"
+	"strings"
 )
 
 // Type flags (tp_flags)
@@ -102,6 +103,10 @@ type Type struct {
 	hooks        hooks  // of a class of a script
 	hooksVersion uint64 // the classVersion for which hooks is right
 	id           uint32 // for the attrCache
+
+	native *Type    // the type of Go that a class of a script is based on, or nil
+	value  Object   // of an instance of a class that is based on a str, int etc., see Native
+	order  []string // the names in the body of a class, as Dict has no order
 
 	/*
 	   Py_ssize_t tp_basicsize, tp_itemsize; // For allocation
@@ -267,6 +272,7 @@ func init() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	setNative()
 }
 
 // Make a new type from a name
@@ -394,13 +400,72 @@ func (t *Type) M__call__(args Tuple, kwargs StringDict) (Object, error) {
 		}
 		return nil, ExceptionNewf(TypeError, "'%s' object is not callable", t.ObjectType.Name)
 	}
+	if meta := t.ObjectType; meta != TypeType && meta != nil {
+		if fn := meta.Lookup("__call__"); fn != nil && fn != Object(typeCall) {
+			return Call(fn, append(Tuple{t}, args...), kwargs)
+		}
+	}
+	return t.construct(args, kwargs)
+}
+
+// typeCall is type.__call__, for the __call__ of a metaclass.
+var typeCall *Method
+
+func init() {
+	typeCall = MustNewMethod("__call__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+		class, ok := self.(*Type)
+		if !ok || class.IsInstance() {
+			return nil, ExceptionNewf(TypeError, "descriptor '__call__' requires a 'type' object")
+		}
+		return class.construct(args, kwargs)
+	}, 0, "Call self as a function.")
+	TypeType.Dict["__call__"] = typeCall
+	TypeType.Dict["__new__"] = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+		if len(args) == 0 {
+			return nil, ExceptionNewf(TypeError, "type.__new__(): not enough arguments")
+		}
+		meta, ok := args[0].(*Type)
+		if !ok || !meta.IsSubtype(TypeType) {
+			return nil, ExceptionNewf(TypeError, "type.__new__(X): X is not a subtype of type")
+		}
+		return TypeNew(meta, args[1:], kwargs)
+	}, 0, "__new__(metaclass, name, bases, dict) -> a new class")}
+	TypeType.Dict["mro"] = MustNewMethod("mro", func(self Object) (Object, error) {
+		mro, err := GetAttrString(self, "__mro__")
+		if err != nil {
+			return nil, err
+		}
+		return SequenceList(mro)
+	}, 0, "mro() -> the classes in which an attribute is looked up")
+	ObjectType.Dict["__init_subclass__"] = &ClassMethod{Callable: MustNewMethod("__init_subclass__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+		if class, ok := self.(*Type); ok && len(kwargs) > 0 {
+			return nil, ExceptionNewf(TypeError, "%s.__init_subclass__() takes no keyword arguments", class.Name)
+		}
+		return None, nil
+	}, 0, "This method is called when a class is subclassed.")}
+}
+
+// construct makes an instance of a class.
+func (t *Type) construct(args Tuple, kwargs StringDict) (Object, error) {
+	if t.Flags&TPFLAGS_IS_ABSTRACT != 0 {
+		return nil, t.abstractError()
+	}
 	if t.New == nil {
 		return nil, ExceptionNewf(TypeError, "cannot create '%s' instances", t.Name)
 	}
 
 	var obj Object
 	var err error
-	if fn := t.Lookup("__new__"); fn != nil && fn != objectNew {
+	var fn Object
+	if t.Flags&TPFLAGS_HEAPTYPE != 0 {
+		fn = t.Lookup("__new__")
+	} else {
+		switch t {
+		case IntType, FloatType, ComplexType:
+			args = nativeArgs(args)
+		}
+	}
+	if fn != nil && fn != Object(objectNew) {
 		// A __new__ of a script gets the class as its first argument
 		if static, ok := fn.(*StaticMethod); ok {
 			fn = static.Callable
@@ -432,6 +497,25 @@ func (t *Type) M__call__(args Tuple, kwargs StringDict) (Object, error) {
 	return obj, nil
 }
 
+func (t *Type) abstractError() error {
+	names, _ := SequenceList(t.Lookup("__abstractmethods__"))
+	if names == nil {
+		names = NewList()
+	}
+	if err := SortInPlace(names, StringDict{}, "sort"); err != nil {
+		return err
+	}
+	var texts []string
+	for _, name := range names.Items {
+		texts = append(texts, DebugRepr(name))
+	}
+	s := ""
+	if len(texts) > 1 {
+		s = "s"
+	}
+	return ExceptionNewf(TypeError, "Can't instantiate abstract class %s without an implementation for abstract method%s %s", t.Name, s, strings.Join(texts, ", "))
+}
+
 // objectNew is object.__new__, which makes an instance of the class it is given.
 var objectNew = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
 	if len(args) == 0 {
@@ -443,6 +527,11 @@ var objectNew = &StaticMethod{Callable: MustNewMethod("__new__", func(self Objec
 	}
 	if class.New == nil {
 		return nil, ExceptionNewf(TypeError, "cannot create '%s' instances", class.Name)
+	}
+	if len(args)+len(kwargs) > 1 && class.native == nil && class.Flags&TPFLAGS_BASE_EXC_SUBCLASS == 0 && !class.IsSubtype(TypeType) {
+		if fn := class.Lookup("__new__"); fn != nil && fn != ObjectType.Dict["__new__"] {
+			return nil, ExceptionNewf(TypeError, "object.__new__() takes exactly one argument (the type to instantiate)")
+		}
 	}
 	return class.New(class, args[1:], kwargs)
 }, 0, "__new__(class) -> a new instance of class")}
@@ -608,7 +697,7 @@ func findHooks(self Object) hooks {
 	fn := t.Lookup("__setattr__")
 	found := hooks{
 		getAttribute: t.NativeGetAttrOrNil("__getattribute__") != nil,
-		setAttr:      object.IsInstance() && fn != nil && fn != Object(objectSetAttr),
+		setAttr:      (kept || object.IsInstance()) && fn != nil && fn != Object(objectSetAttr),
 	}
 	if kept {
 		t.hooks, t.hooksVersion = found, version
@@ -622,6 +711,9 @@ func special(self Object, name string) Object {
 	if t, ok := self.(*Type); ok {
 		return t.Type().NativeGetAttrOrNil(name)
 	}
+	if object := subclassedOf(self); object != nil {
+		return object.class.scripted(name)
+	}
 	return nil
 }
 
@@ -633,11 +725,11 @@ func special(self Object, name string) Object {
 //
 // May raise exceptions if calling the method fails
 func TypeCall(self Object, name string, args Tuple, kwargs StringDict) (Object, bool, error) {
-	t, ok := self.(*Type)
-	if !ok {
+	fn := special(self, name)
+	if fn == nil {
 		return nil, false, nil
 	}
-	return t.CallMethod(name, args, kwargs)
+	return callSpecial(fn, args, kwargs)
 }
 
 // Calls TypeCall with 0 arguments
@@ -941,7 +1033,7 @@ func (t *Type) mro_internal() (err error) {
 		// but we haven't put mro in slots or anything
 		// mro := lookup_method(t, "mro")
 		mro := lookup_maybe(t, "mro")
-		if mro == nil {
+		if _, native := mro.(*Method); mro == nil || native {
 			// Default to internal implementation
 			result, err = t.mro_implementation()
 			if err != nil {
@@ -1366,12 +1458,12 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 	// SF bug 475327 -- if that didn't trigger, we need 3
 	// arguments. but PyArg_ParseTupleAndKeywords below may give
 	// a msg saying type() needs exactly 3.
-	if len(args)+len(kwargs) != 3 {
+	if len(args) != 3 {
 		return nil, ExceptionNewf(TypeError, "type() takes 1 or 3 arguments")
 	}
 
 	// Check arguments: (name, bases, dict)
-	err := ParseTupleAndKeywords(args, kwargs, "UOO:type", []string{"name", "bases", "dict"},
+	err := ParseTupleAndKeywords(args, nil, "UOO:type", []string{"name", "bases", "dict"},
 		&nameObj,
 		&basesObj,
 		&orig_dictObj)
@@ -1379,7 +1471,10 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 		return nil, err
 	}
 	name := nameObj.(String)
-	bases := basesObj.(Tuple)
+	bases, ok := basesObj.(Tuple)
+	if !ok {
+		return nil, ExceptionNewf(TypeError, "type.__new__() argument 2 must be tuple, not %s", basesObj.Type().Name)
+	}
 	orig_dict, err := DictCheck(orig_dictObj)
 	if err != nil {
 		return nil, err
@@ -1392,10 +1487,8 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 	}
 
 	if winner != metatype {
-		//if winner.New != TypeNew { // Pass it to the winner
-		// FIXME Nasty hack since you can't compare function pointers in Go
-		if fmt.Sprintf("%p", winner.New) != fmt.Sprintf("%p", TypeNew) { // Pass it to the winner
-			return winner.New(winner, args, kwargs)
+		if fn, ok := winner.Lookup("__new__").(*Function); ok { // Pass it to the winner
+			return Call(fn, append(Tuple{winner}, args...), kwargs)
 		}
 		metatype = winner
 	}
@@ -1414,7 +1507,28 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 		return nil, ExceptionNewf(TypeError, "type '%s' is not an acceptable base type", base.Name)
 	}
 
+	native, err := nativeBase(bases)
+	if err != nil {
+		return nil, err
+	}
+
 	dict := orig_dict.Copy()
+	classCell, _ := dict["__classcell__"].(*Cell) // for super() in the methods
+	delete(dict, "__classcell__")
+	var order []string
+	if d, ok := orig_dictObj.(*Dict); ok {
+		for _, key := range d.Keys() {
+			if name := string(key.(String)); name != "__classcell__" {
+				order = append(order, name)
+			}
+		}
+	}
+	// These are class methods, also without the decorator
+	for _, name := range []string{"__init_subclass__", "__class_getitem__"} {
+		if fn, ok := dict[name].(*Function); ok {
+			dict[name] = &ClassMethod{Callable: fn, Dict: StringDict{}}
+		}
+	}
 
 	// Check for a __slots__ sequence variable in dict, and count it
 	slots, haveSlots := dict["__slots__"]
@@ -1555,6 +1669,17 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 		new_type.New = ExceptionNew
 	}
 	new_type.Init = ObjectInit // FIXME metatype.New // FIXME?
+	new_type.order = order
+	if classCell != nil {
+		classCell.Set(new_type)
+	}
+	switch {
+	case native != nil:
+		new_type.native = native
+		new_type.New = newSubclassed
+	case base.IsSubtype(TypeType):
+		new_type.New = TypeNew // a metaclass
+	}
 
 	// Keep name and slots alive in the extended type object
 	et := new_type
@@ -1713,8 +1838,11 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 	}
 
 	// Tell the descriptors their name
-	for _, key := range dict.Keys() {
-		value := dict[string(key.(String))]
+	for _, name := range new_type.names() {
+		key, value := String(name), dict[name]
+		if p, ok := value.(*Property); ok && p.name == "" && p.get != nil {
+			p.name = name
+		}
 		if class := classOf(value); class != nil && class.Lookup("__set_name__") != nil {
 			if _, _, err := TypeCall2(value, "__set_name__", new_type, key); err != nil {
 				return nil, err
@@ -1722,11 +1850,44 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 		}
 	}
 
+	// Tell the base class about its new subclass
+	for _, class := range new_type.Mro[1:] {
+		if fn, ok := class.(*Type).Dict["__init_subclass__"]; ok {
+			method, err := readAttr(fn, None, new_type)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := Call(method, nil, kwargs); err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
+
 	return new_type, nil
 }
 
+// names returns the names of the attributes of a class: first those of its body in
+// their order, and then the others.
+func (t *Type) names() []string {
+	names := make([]string, 0, len(t.Dict))
+	seen := make(map[string]bool, len(t.Dict))
+	for _, name := range t.order {
+		if _, ok := t.Dict[name]; ok && !seen[name] {
+			names = append(names, name)
+			seen[name] = true
+		}
+	}
+	for _, key := range t.Dict.Keys() {
+		if name := string(key.(String)); !seen[name] {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 func TypeInit(cls Object, args Tuple, kwargs StringDict) error {
-	if len(kwargs) != 0 {
+	if len(kwargs) != 0 && len(args) != 3 {
 		return ExceptionNewf(TypeError, "type.__init__() takes no keyword arguments")
 	}
 
@@ -1800,18 +1961,19 @@ func ObjectInit(self Object, args Tuple, kwargs StringDict) error {
 	// Call the __init__ method if it exists
 	// FIXME this isn't the way cpython does it - it adjusts the function pointers
 	// Only do this for non built in types
-	switch self.(type) {
-	case *Type, *Exception:
+	if classOf(self) != nil || t.IsSubtype(TypeType) {
 		init := t.Lookup("__init__")
 		// fmt.Printf("init = %v\n", init)
 		if init != nil {
 			newArgs := make(Tuple, len(args)+1)
 			newArgs[0] = self
 			copy(newArgs[1:], args)
-			_, err := Call(init, newArgs, kwargs)
+			_, _, err := callSpecial(init, newArgs, kwargs)
 			if err != nil {
 				return err
 			}
+		} else if excess_args(args, kwargs) && t.native == nil && t.Flags&TPFLAGS_BASE_EXC_SUBCLASS == 0 && !t.IsSubtype(TypeType) && (t.Lookup("__new__") == nil || t.Lookup("__new__") == ObjectType.Dict["__new__"]) {
+			return ExceptionNewf(TypeError, "%s() takes no arguments", t.Name)
 		}
 	}
 	return nil
@@ -1885,6 +2047,9 @@ func ObjectNew(t *Type, args Tuple, kwargs StringDict) (Object, error) {
 
 // M__eq__ calls the __eq__ of the class. Without one, a value is only equal to itself.
 func (ty *Type) M__eq__(other Object) (Object, error) {
+	if ty.value != nil {
+		return Eq(ty, other)
+	}
 	if res, ok, err := ty.CallMethod("__eq__", Tuple{ty, other}, nil); ok {
 		return res, err
 	}
@@ -1895,6 +2060,9 @@ func (ty *Type) M__eq__(other Object) (Object, error) {
 }
 
 func (ty *Type) M__ne__(other Object) (Object, error) {
+	if ty.value != nil {
+		return Ne(ty, other)
+	}
 	if res, ok, err := ty.CallMethod("__ne__", Tuple{ty, other}, nil); ok {
 		return res, err
 	}
@@ -1910,19 +2078,36 @@ func (ty *Type) M__str__() (Object, error) {
 	if res, ok, err := ty.CallMethod("__str__", Tuple{ty}, nil); ok {
 		return res, err
 	}
+	if text, ok := ty.value.(String); ok {
+		return text, nil
+	}
 	return ty.M__repr__()
 }
 
 func (ty *Type) M__repr__() (Object, error) {
+	if ty.value != nil {
+		fn, native := dispatch(ty, "__repr__")
+		if fn == nil {
+			text, err := ReprAsString(native)
+			if _, ok := native.(*FrozenSet); ok {
+				text = ty.ObjectType.Name + strings.TrimPrefix(text, "frozenset")
+			}
+			return String(text), err
+		}
+	}
 	if res, ok, err := ty.CallMethod("__repr__", Tuple{ty}, nil); ok {
 		return res, err
 	}
 	if ty.Name == "" {
 		// FIXME not a good way to tell objects from classes!
-		return String(fmt.Sprintf("<%s object at %p>", ty.Type().fullName(), ty)), nil
+		return objectRepr(ty), nil
 	}
 	return String(fmt.Sprintf("<class '%s'>", ty.fullName())), nil
 
+}
+
+func objectRepr(v Object) Object {
+	return String(fmt.Sprintf("<%s object at %p>", v.Type().fullName(), v))
 }
 
 // Make sure it satisfies the interface

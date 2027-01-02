@@ -7,6 +7,7 @@
 package py
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -88,6 +89,35 @@ func Import(ctx Context, names ...string) error {
 // Changed in version 3.3: Negative values for level are no longer
 // supported (which also changes the default value to 0).
 func ImportModuleLevelObject(ctx Context, name string, globals, locals StringDict, fromlist Tuple, level int) (Object, error) {
+	module, err := importModule(ctx, name, globals, level)
+	if err != nil {
+		return nil, err
+	}
+	// A module in a package is an attribute of the package
+	child := module
+	for dot := strings.LastIndexByte(name, '.'); dot > 0; dot = strings.LastIndexByte(name, '.') {
+		parent, err := importModule(ctx, name[:dot], globals, level)
+		if err != nil {
+			if IsException(ImportError, err) {
+				return module, nil // it is a directory, without code
+			}
+			return nil, err
+		}
+		if m, ok := parent.(*Module); ok {
+			if _, exists := m.Globals[name[dot+1:]]; !exists {
+				m.Globals[name[dot+1:]] = child
+			}
+		}
+		name, child = name[:dot], parent
+	}
+	if len(fromlist) == 0 {
+		return child, nil
+	}
+	return module, nil
+}
+
+// importModule returns the module with the name, and loads it when that is needed.
+func importModule(ctx Context, name string, globals StringDict, level int) (Object, error) {
 	if checker, ok := ctx.(ImportChecker); ok {
 		if err := checker.CheckImport(name); err != nil {
 			return nil, err
@@ -126,12 +156,45 @@ func ImportModuleLevelObject(ctx Context, name string, globals, locals StringDic
 		}
 	}
 
-	module, err := RunFile(ctx, srcPathname, opts, name)
+	out, err := ctx.ResolveAndCompile(srcPathname, opts)
+	if err != nil {
+		if IsException(FileNotFoundError, err) {
+			return nil, moduleNotFound(ctx, parts, opts)
+		}
+		return nil, err
+	}
+	module, err := RunCode(ctx, out.Code, out.FileDesc, name)
 	if err != nil {
 		return nil, err
 	}
-
 	return module, nil
+}
+
+// moduleNotFound is the error for a module that does not exist. It names the first part
+// of the name that is not there.
+func moduleNotFound(ctx Context, parts []string, opts CompileOpts) error {
+	for i := 1; i < len(parts); i++ {
+		name := strings.Join(parts[:i], ".")
+		if GetModuleImpl(name) != nil {
+			name = strings.Join(parts[:i+1], ".")
+			return NewModuleNotFound(name, fmt.Sprintf("No module named '%s'; '%s' is not a package", name, strings.Join(parts[:i], ".")))
+		}
+		if _, err := ctx.ResolveAndCompile(filepath.Join(parts[:i]...), opts); err != nil {
+			return NewModuleNotFound(name, "")
+		}
+	}
+	return NewModuleNotFound(strings.Join(parts, "."), "")
+}
+
+// NewModuleNotFound makes the exception for a module that does not exist. The message can
+// be empty.
+func NewModuleNotFound(name, message string) *Exception {
+	if message == "" {
+		message = fmt.Sprintf("No module named '%s'", name)
+	}
+	e := ExceptionNewf(ModuleNotFoundError, "%s", message)
+	e.Dict["name"] = String(name)
+	return e
 }
 
 // Straight port of the python code

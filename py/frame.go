@@ -76,6 +76,10 @@ type Frame struct {
 	Block      *TryBlock  // pointer to current block or nil
 	Localsplus []Object   // LocalVars + CellAndFreeVars
 
+	// Namespace has the names of the body of a class when its metaclass has a __prepare__.
+	// Locals is nil then.
+	Namespace Object
+
 	VM   any  // state of the virtual machine, which is reused together with the frame
 	Kept bool // set when something can use the frame after the call, such as a traceback
 }
@@ -109,6 +113,7 @@ func (f *Frame) Release() {
 	f.Block = nil
 	f.Lasti = 0
 	f.Locals = nil
+	f.Namespace = nil
 	f.Yielded = false
 	f.Thrown = nil
 	if f.Handling.Type != nil || f.Handling.Value != nil {
@@ -148,6 +153,12 @@ func NewFrame(ctx Context, globals, locals StringDict, code *Code, closure Tuple
 	return f
 }
 
+// LookupNamespace looks in Namespace.
+func (f *Frame) LookupNamespace(name string) (obj Object, ok bool) {
+	obj, err := GetItem(f.Namespace, String(name))
+	return obj, err == nil
+}
+
 // Python globals  are looked up in two scopes
 //
 // The module global scope
@@ -176,6 +187,11 @@ func (f *Frame) LookupGlobal(name string) (obj Object, ok bool) {
 func (f *Frame) Lookup(name string) (obj Object, ok bool) {
 	// Lookup in locals
 	// fmt.Printf("locals = %v\n", f.Locals)
+	if f.Namespace != nil {
+		if obj, ok = f.LookupNamespace(name); ok {
+			return
+		}
+	}
 	if obj, ok = f.Locals[name]; ok {
 		return
 	}

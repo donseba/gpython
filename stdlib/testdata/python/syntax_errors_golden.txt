@@ -1,0 +1,408 @@
+'if x\n    pass' SyntaxError: expected ':' 1 5
+'if x:\npass' IndentationError: expected an indented block after 'if' statement on line 1 2 1
+'while True\n  x' SyntaxError: expected ':' 1 11
+'for i in range(3)\n  x' SyntaxError: expected ':' 1 18
+'def f()\n  x' SyntaxError: expected ':' 1 8
+'def f\n  x' SyntaxError: expected '(' 1 6
+'class A\n  x' SyntaxError: expected ':' 1 8
+'else:\n  x' SyntaxError: invalid syntax 1 1
+'if 1:\n  x\nelse\n  y' SyntaxError: expected ':' 3 5
+'try\n  x' SyntaxError: expected ':' 1 4
+'try:\n  x\ny = 1' SyntaxError: expected 'except' or 'finally' block 3 1
+'try:\n  x\nexcept ValueError\n  y' SyntaxError: expected ':' 3 18
+'try:\n  x\nexcept\n  y' SyntaxError: expected ':' 3 7
+'try:\n  x\nfinally\n  y' SyntaxError: expected ':' 3 8
+"with open('a') as f\n  x" SyntaxError: expected ':' 1 20
+'elif x:\n  y' SyntaxError: invalid syntax 1 1
+'if 1:\n  x\nelif y\n  z' SyntaxError: expected ':' 3 7
+'if x = 3:\n  pass' SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='? 1 4
+'while x = 3:\n  pass' SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='? 1 7
+'x == 3 = 4' SyntaxError: cannot assign to comparison 1 1
+'3 = x' SyntaxError: cannot assign to literal here. Maybe you meant '==' instead of '='? 1 1
+'f() = 3' SyntaxError: cannot assign to function call here. Maybe you meant '==' instead of '='? 1 1
+'x + 1 = 2' SyntaxError: cannot assign to expression here. Maybe you meant '==' instead of '='? 1 1
+"'a' = 1" SyntaxError: cannot assign to literal here. Maybe you meant '==' instead of '='? 1 1
+'None = 1' SyntaxError: cannot assign to None 1 1
+'(x, 3) = 1' SyntaxError: cannot assign to literal 1 5
+'[a, f()] = 1' SyntaxError: cannot assign to function call 1 5
+'a if b else c = 3' SyntaxError: cannot assign to conditional expression 1 1
+'x = = 3' SyntaxError: invalid syntax 1 5
+'f(a=1, 2)' SyntaxError: positional argument follows keyword argument
+'f(**a, *b)' SyntaxError: iterable argument unpacking follows keyword argument unpacking 1 8
+'f(a for a in b, c)' SyntaxError: Generator expression must be parenthesized 1 3
+'f(1=2)' SyntaxError: expression cannot contain assignment, perhaps you meant "=="? 1 3
+'f(a.b=2)' SyntaxError: expression cannot contain assignment, perhaps you meant "=="? 1 3
+'x += 1 += 2' SyntaxError: invalid syntax 1 8
+'a, b += 1' SyntaxError: 'tuple' is an illegal expression for augmented assignment 1 1
+'del f()' SyntaxError: cannot delete function call 1 5
+'for 3 in x: pass' SyntaxError: cannot assign to literal 1 5
+'for f() in x: pass' SyntaxError: cannot assign to function call 1 5
+'x: int: 3' SyntaxError: invalid syntax 1 7
+"print 'hello'" SyntaxError: Missing parentheses in call to 'print'. Did you mean print(...)? 1 1
+'print x' SyntaxError: Missing parentheses in call to 'print'. Did you mean print(...)? 1 1
+'print(x' SyntaxError: '(' was never closed 1 6
+'x = (1, 2' SyntaxError: '(' was never closed 1 5
+'x = [1, 2\ny = 3' SyntaxError: '[' was never closed 1 5
+'x = {1: 2\n' SyntaxError: '{' was never closed 1 5
+'x = (1]' SyntaxError: closing parenthesis ']' does not match opening parenthesis '(' 1 7
+'x = 1)' SyntaxError: unmatched ')' 1 6
+'x]' SyntaxError: unmatched ']' 1 2
+'foo(a b)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 5
+'x = [1 2]' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 6
+"x = {'a': 1 'b': 2}" SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 11
+'x = (a\nb = 1' SyntaxError: '(' was never closed 1 5
+"print('a' b)" SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 7
+"print(a 'b')" SyntaxError: invalid syntax 1 9
+'foo(a, b c, d)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 8
+"x = 'abc" SyntaxError: unterminated string literal (detected at line 1) 1 5
+'x = "abc\ny' SyntaxError: unterminated string literal (detected at line 1) 1 5
+"x = '''abc\ndef" SyntaxError: unterminated triple-quoted string literal (detected at line 2) 1 5
+"x = 'a\\" SyntaxError: unterminated string literal (detected at line 1) 1 5
+"x = b'\xe9'" SyntaxError: bytes can only contain ASCII literal characters 1 5
+"x = '\\x1'" SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 0-2: truncated \xXX escape 1 5
+"x = '\\N{foo}'" SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 0-6: unknown Unicode character name 1 5
+"x = '\\u12'" SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 0-3: truncated \uXXXX escape 1 5
+'  x = 1' IndentationError: unexpected indent 1 2
+'x = 1\n  y = 2' IndentationError: unexpected indent 2 2
+'if 1:\n    x\n  y' IndentationError: unindent does not match any outer indentation level 3 4
+'if 1:\n    x\n      y' IndentationError: unexpected indent 3 6
+'def f():\n' IndentationError: expected an indented block after function definition on line 1 1 9
+'def f():\nx = 1' IndentationError: expected an indented block after function definition on line 1 2 1
+'class A:\nx = 1' IndentationError: expected an indented block after class definition on line 1 2 1
+'for i in x:\ny' IndentationError: expected an indented block after 'for' statement on line 1 2 1
+'while 1:\ny' IndentationError: expected an indented block after 'while' statement on line 1 2 1
+'try:\ny' IndentationError: expected an indented block after 'try' statement on line 1 2 1
+'try:\n  x\nexcept:\ny' IndentationError: expected an indented block after 'except' statement on line 3 4 1
+'try:\n  x\nfinally:\ny' IndentationError: expected an indented block after 'finally' statement on line 3 4 1
+'with a:\ny' IndentationError: expected an indented block after 'with' statement on line 1 2 1
+'if 1:\n  x\nelse:\ny' IndentationError: expected an indented block after 'else' statement on line 3 4 1
+'if 1:\n  x\nelif 2:\ny' IndentationError: expected an indented block after 'elif' statement on line 3 4 1
+'try:\n  x\nexcept A as b:\ny' IndentationError: expected an indented block after 'except' statement on line 3 4 1
+'def f():\n\n# c\nx=1' IndentationError: expected an indented block after function definition on line 1 4 1
+'if x:\n' IndentationError: expected an indented block after 'if' statement on line 1 1 6
+'x = \u201cabc\u201d' SyntaxError: invalid character '“' (U+201C) 1 5
+'x = 3a' SyntaxError: invalid decimal literal 1 5
+'x = 0777' SyntaxError: leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers 1 5
+'x = 1__0' SyntaxError: invalid decimal literal 1 6
+'x = 1_' SyntaxError: invalid decimal literal 1 6
+'x = 0b12' SyntaxError: invalid digit '2' in binary literal 1 8
+'x = 0xg' SyntaxError: invalid hexadecimal literal 1 6
+'x = 0o9' SyntaxError: invalid digit '9' in octal literal 1 7
+'x = 1.2.3' SyntaxError: invalid syntax 1 8
+'x = 1e' SyntaxError: invalid decimal literal 1 5
+'x = $' SyntaxError: invalid syntax 1 5
+'x = a ? b : c' SyntaxError: invalid syntax 1 7
+'x = a\xa0' SyntaxError: invalid non-printable character U+00A0 1 6
+'x = 1 \\ 2' SyntaxError: unexpected character after line continuation character 1 8
+'x = 5 \u20ac' SyntaxError: invalid character '€' (U+20AC) 1 7
+'x = !a' SyntaxError: invalid syntax 1 5
+'a != = b' SyntaxError: invalid syntax 1 6
+'return 1' SyntaxError: 'return' outside function 1 1
+'yield 1' SyntaxError: 'yield' outside function 1 1
+'break' SyntaxError: 'break' outside loop 1 1
+'continue' SyntaxError: 'continue' not properly in loop 1 1
+'def f():\n  break' SyntaxError: 'break' outside loop 2 3
+'class A:\n  return 1' SyntaxError: 'return' outside function 2 3
+'nonlocal x' SyntaxError: nonlocal declaration not allowed at module level 1 1
+'def f(x, x): pass' SyntaxError: duplicate argument 'x' in function definition
+'def f(x=1, y): pass' SyntaxError: parameter without a default follows parameter with a default 1 12
+'def f(*): pass' SyntaxError: named arguments must follow bare * 1 7
+'def f(**k, a): pass' SyntaxError: arguments cannot follow var-keyword argument 1 12
+'def f(*a, *b): pass' SyntaxError: * argument may appear only once 1 11
+'def f(1): pass' SyntaxError: invalid syntax 1 7
+'def f(a, a.b): pass' SyntaxError: invalid syntax 1 11
+'lambda x=1, y: 1' SyntaxError: parameter without a default follows parameter with a default 1 13
+'def f():\n  x = 1\n  global x' SyntaxError: name 'x' is assigned to before global declaration 3 3
+'def f(x):\n  global x' SyntaxError: name 'x' is parameter and global
+'def f(x):\n  nonlocal x' SyntaxError: name 'x' is parameter and nonlocal
+'import' SyntaxError: invalid syntax 1 7
+'import a.b as' SyntaxError: invalid syntax 1 14
+'from x import' SyntaxError: invalid syntax 1 14
+'from x import (' SyntaxError: '(' was never closed 1 15
+'from x import (a' SyntaxError: '(' was never closed 1 15
+'from . import *\ndef f():\n  from x import *' SyntaxError: import * only allowed at module level 3 17
+'from x import a,' SyntaxError: trailing comma not allowed without surrounding parentheses 1 17
+'import a from b' SyntaxError: Did you mean to use 'from ... import ...' instead? 1 1
+'import a,' SyntaxError: invalid syntax 1 10
+'from x' SyntaxError: invalid syntax 1 7
+'from import x' SyntaxError: invalid syntax 1 6
+'x = 1 if 2' SyntaxError: expected 'else' after 'if' expression 1 5
+'x = (1 if 2)' SyntaxError: expected 'else' after 'if' expression 1 6
+'x = a b' SyntaxError: invalid syntax 1 7
+'x y' SyntaxError: invalid syntax 1 3
+'a b c' SyntaxError: invalid syntax 1 3
+'for x y in z: pass' SyntaxError: invalid syntax 1 7
+'for x in: pass' SyntaxError: invalid syntax 1 9
+'for x: pass' SyntaxError: invalid syntax 1 6
+'x = ' SyntaxError: invalid syntax
+'x = +' SyntaxError: invalid syntax 1 6
+'x = 1 +' SyntaxError: invalid syntax 1 8
+'x +* 3' SyntaxError: invalid syntax 1 4
+'not' SyntaxError: invalid syntax 1 4
+'x = [' SyntaxError: '[' was never closed 1 5
+'(' SyntaxError: '(' was never closed 1 1
+'{' SyntaxError: '{' was never closed 1 1
+')' SyntaxError: unmatched ')' 1 1
+'x = [1,,2]' SyntaxError: invalid syntax 1 8
+'f(,)' SyntaxError: invalid syntax 1 3
+'x = {1:}' SyntaxError: expression expected after dictionary key and ':' 1 7
+'x = {1:2, 3}' SyntaxError: ':' expected after dictionary key 1 11
+'x = {1, 2:3}' SyntaxError: invalid syntax 1 10
+'x = {**a for a in b}' SyntaxError: dict unpacking cannot be used in dict comprehension
+'x = {*a: 1}' SyntaxError: invalid syntax 1 8
+'x = {a: *b}' SyntaxError: cannot use a starred expression in a dictionary value 1 9
+'x = *a' SyntaxError: can't use starred expression here 1 5
+'*a' SyntaxError: can't use starred expression here 1 1
+'print(*)' SyntaxError: invalid syntax 1 8
+'f(**)' SyntaxError: invalid syntax 1 5
+'x = [*a for a in b]' SyntaxError: iterable unpacking cannot be used in comprehension 1 6
+'x = (*a)' SyntaxError: cannot use starred expression here 1 6
+'a.1' SyntaxError: invalid syntax 1 2
+'a.' SyntaxError: invalid syntax 1 3
+'a..b' SyntaxError: invalid syntax 1 3
+'x = a.if' SyntaxError: invalid syntax 1 7
+'class = 3' SyntaxError: invalid syntax 1 7
+'def = 3' SyntaxError: invalid syntax 1 5
+'def class(): pass' SyntaxError: invalid syntax 1 5
+'class if: pass' SyntaxError: invalid syntax 1 7
+'True = 3' SyntaxError: cannot assign to True 1 1
+'def f(None): pass' SyntaxError: invalid syntax 1 7
+'f(True=1)' SyntaxError: cannot assign to True 1 3
+'x.True = 1' SyntaxError: invalid syntax 1 3
+'import True' SyntaxError: invalid syntax 1 8
+'for None in x: pass' SyntaxError: cannot assign to None 1 5
+'with a as 3: pass' SyntaxError: cannot assign to literal 1 11
+'with a as f(): pass' SyntaxError: cannot assign to function call 1 11
+'try:\n  x\nexcept A, B:\n  y' SyntaxError: multiple exception types must be parenthesized 3 8
+'try:\n  x\nexcept A, B as c:\n  y' SyntaxError: multiple exception types must be parenthesized 3 8
+'try:\n  x\nexcept:\n  y\nexcept A:\n  z' SyntaxError: default 'except:' must be last
+'try:\n  x\nelse:\n  y' SyntaxError: expected 'except' or 'finally' block 3 1
+'raise a from' SyntaxError: invalid syntax 1 13
+'assert' SyntaxError: invalid syntax 1 7
+'assert (a, b' SyntaxError: '(' was never closed 1 8
+'global' SyntaxError: invalid syntax 1 7
+'global x, ' SyntaxError: invalid syntax
+'del' SyntaxError: invalid syntax 1 4
+'pass x' SyntaxError: invalid syntax 1 6
+'lambda: (yield' SyntaxError: '(' was never closed 1 9
+'x = lambda' SyntaxError: invalid syntax 1 11
+'x = lambda x' SyntaxError: invalid syntax 1 13
+'@\ndef f(): pass' SyntaxError: invalid syntax 1 2
+'@a' SyntaxError: invalid syntax
+'@a\nx = 1' SyntaxError: invalid syntax 2 1
+"exec 'a'" SyntaxError: Missing parentheses in call to 'exec'. Did you mean exec(...)? 1 1
+'x++' SyntaxError: invalid syntax 1 4
+'x--' SyntaxError: invalid syntax 1 4
+'x = y++' SyntaxError: invalid syntax 1 8
+'++x = 1' SyntaxError: cannot assign to expression here. Maybe you meant '==' instead of '='? 1 1
+'if x: y else: z' SyntaxError: invalid syntax 1 9
+'if x then:\n y' SyntaxError: invalid syntax 1 6
+'if (x:\n  y' SyntaxError: invalid syntax 1 6
+'if x):\n  y' SyntaxError: unmatched ')' 1 5
+'def f(:\n  y' SyntaxError: invalid syntax 1 7
+'def f(x:\n  y' SyntaxError: '(' was never closed 1 6
+"f'{a'" SyntaxError: f-string: expecting '}'
+"f'{}'" SyntaxError: f-string: valid expression required before '}'
+"f'{a b}'" SyntaxError: invalid syntax. Perhaps you forgot a comma?
+"f'}'" SyntaxError: f-string: single '}' is not allowed
+"f'{a!x}'" SyntaxError: f-string: invalid conversion character 'x': expected 's', 'r', or 'a'
+"f'{a:{b}'" SyntaxError: f-string: expecting '}', or format specs
+"f'{a=!}'" SyntaxError: f-string: missing conversion character
+"f'{'" SyntaxError: f-string: expecting '}'
+'f\'{"a"}' SyntaxError: unterminated f-string literal (detected at line 1) 1 1
+'function f():\n  x' SyntaxError: invalid syntax 1 10
+'x = 1;;' SyntaxError: invalid syntax 1 7
+';' SyntaxError: invalid syntax 1 1
+'x = a &&b' SyntaxError: invalid syntax 1 8
+'a || b' SyntaxError: invalid syntax 1 4
+'x === y' SyntaxError: invalid syntax 1 5
+'x <> y' SyntaxError: invalid syntax
+'x => y' SyntaxError: invalid syntax 1 4
+'if x == 1 && y: pass' SyntaxError: invalid syntax 1 12
+'switch x:\n  a' SyntaxError: invalid syntax 1 8
+'const x = 1' SyntaxError: invalid syntax 1 7
+'let x = 3' SyntaxError: invalid syntax 1 5
+'var x = 1' SyntaxError: invalid syntax 1 5
+'x = new A()' SyntaxError: invalid syntax 1 9
+'i++;' SyntaxError: invalid syntax 1 4
+'print "a" % b' SyntaxError: Missing parentheses in call to 'print'. Did you mean print(...)? 1 1
+'print' ok
+'print a, b' SyntaxError: Missing parentheses in call to 'print'. Did you mean print(...)? 1 1
+'x = {a b}' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 6
+"x = {'a' 1}" SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 6
+"x = {'a': 1, 'b' 2}" SyntaxError: ':' expected after dictionary key
+'foo(x for x in y, 1)' SyntaxError: Generator expression must be parenthesized 1 5
+'class A(: pass' SyntaxError: invalid syntax 1 9
+'class A()\n  x' SyntaxError: expected ':' 1 10
+'def f() -> : pass' SyntaxError: expected ':'
+'def f() -> int\n  x' SyntaxError: expected ':' 1 15
+'def f(a b): pass' SyntaxError: invalid syntax 1 9
+'def f(a,,b): pass' SyntaxError: invalid syntax 1 9
+'x = 1 2' SyntaxError: invalid syntax 1 7
+"x = 'a' 1" SyntaxError: invalid syntax 1 9
+"x = 1 'a'" SyntaxError: invalid syntax 1 7
+'x = a 1' SyntaxError: invalid syntax 1 7
+'(a b)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 2
+'(a, b) c' SyntaxError: invalid syntax 1 8
+'\tx\n        y' IndentationError: unexpected indent 1 1
+'if 1:\n\tx\n        y' TabError: inconsistent use of tabs and spaces in indentation
+'if 1:\n        x\n\ty' TabError: inconsistent use of tabs and spaces in indentation
+'x = (yield) = 1' SyntaxError: cannot assign to yield expression 1 6
+'(yield) = 1' SyntaxError: cannot assign to yield expression here. Maybe you meant '==' instead of '='? 1 2
+'a and b = 1' SyntaxError: cannot assign to expression 1 1
+'not a = 1' SyntaxError: cannot assign to expression 1 1
+'-a = 1' SyntaxError: cannot assign to expression here. Maybe you meant '==' instead of '='? 1 1
+'a < b = 1' SyntaxError: cannot assign to comparison 1 1
+'[x for x in y] = 1' SyntaxError: cannot assign to list comprehension here. Maybe you meant '==' instead of '='? 1 1
+'{} = 1' SyntaxError: cannot assign to dict literal here. Maybe you meant '==' instead of '='? 1 1
+'{1} = 1' SyntaxError: cannot assign to set display here. Maybe you meant '==' instead of '='?
+"f'a' = 1" SyntaxError: cannot assign to f-string expression here. Maybe you meant '==' instead of '='? 1 1
+'... = 1' SyntaxError: cannot assign to ellipsis here. Maybe you meant '==' instead of '='? 1 1
+'lambda: 1 = 1' SyntaxError: cannot assign to lambda 1 1
+'(a := 1) = 2' SyntaxError: cannot assign to named expression here. Maybe you meant '==' instead of '='? 1 2
+'a := 1' SyntaxError: invalid syntax 1 3
+'(a.b := 1)' SyntaxError: cannot use assignment expressions with attribute 1 2
+'(a[1] := 1)' SyntaxError: cannot use assignment expressions with subscript 1 2
+'(1 := 1)' SyntaxError: cannot use assignment expressions with literal 1 2
+'f(a := 1, b=2' SyntaxError: '(' was never closed 1 2
+'x = 1 if 2 else' SyntaxError: invalid syntax 1 16
+'x = [i for i in]' SyntaxError: invalid syntax 1 16
+'x = [i for in y]' SyntaxError: invalid syntax 1 12
+'x = [for i in y]' SyntaxError: invalid syntax 1 6
+'x = [i for i in y if]' SyntaxError: invalid syntax 1 21
+'x = [i, j for i in y]' SyntaxError: did you forget parentheses around the comprehension target? 1 6
+'x = [a:b]' SyntaxError: invalid syntax 1 7
+'x[1:2:3:4]' SyntaxError: invalid syntax 1 8
+'x[' SyntaxError: '[' was never closed 1 2
+'x[]' SyntaxError: invalid syntax 1 3
+'x()() = 1' SyntaxError: cannot assign to function call here. Maybe you meant '==' instead of '='? 1 1
+'while: pass' SyntaxError: invalid syntax 1 6
+'if: pass' SyntaxError: invalid syntax 1 3
+'with: pass' SyntaxError: invalid syntax 1 5
+'with a as: pass' SyntaxError: invalid syntax 1 10
+'class: pass' SyntaxError: invalid syntax 1 6
+'def (): pass' SyntaxError: invalid syntax 1 5
+'return = 1' SyntaxError: invalid syntax 1 8
+'in x' SyntaxError: invalid syntax 1 1
+'is x' SyntaxError: invalid syntax 1 1
+'x is is y' SyntaxError: invalid syntax 1 6
+'x not y' SyntaxError: invalid syntax 1 7
+'x in in y' SyntaxError: invalid syntax 1 6
+'x not in' SyntaxError: invalid syntax 1 9
+'a = b = ' SyntaxError: invalid syntax
+'a = 1 = b' SyntaxError: cannot assign to literal 1 5
+"print(f'a' = 1)" SyntaxError: expression cannot contain assignment, perhaps you meant "=="? 1 7
+'f(print=1' SyntaxError: '(' was never closed 1 2
+'f(a, b=1, c)' SyntaxError: positional argument follows keyword argument
+'f(*a, b)' ok
+'f(**a, b)' SyntaxError: positional argument follows keyword argument unpacking
+'f(**a, b=1)' ok
+'def f(a=): pass' SyntaxError: expected default value expression 1 8
+'f(a=)' SyntaxError: expected argument value expression 1 3
+'f(a=, b)' SyntaxError: expected argument value expression 1 3
+'def f(a, *, **k): pass' SyntaxError: named arguments must follow bare * 1 10
+'def f(*, a=1, b): pass\nx y' SyntaxError: invalid syntax 2 3
+'a: int = ' SyntaxError: invalid syntax
+'a: = 3' SyntaxError: invalid syntax 1 4
+'(a, b): int' SyntaxError: only single target (not tuple) can be annotated 1 1
+'a, b: int' SyntaxError: only single target (not tuple) can be annotated 1 1
+'[a]: int' SyntaxError: only single target (not list) can be annotated 1 1
+'f(): int = 3' SyntaxError: illegal target for annotation 1 1
+'async x' SyntaxError: invalid syntax 1 7
+'x = 08' SyntaxError: leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers 1 5
+'x = 00' ok
+'x = 1_000_' SyntaxError: invalid decimal literal 1 10
+'x = 1if 2else 3' ok
+'x = 0x' SyntaxError: invalid hexadecimal literal 1 6
+'x = 5px' SyntaxError: invalid decimal literal 1 5
+'x = 5.a' SyntaxError: invalid decimal literal 1 6
+'x = 1.5abc' SyntaxError: invalid decimal literal 1 7
+"'a" SyntaxError: unterminated string literal (detected at line 1) 1 1
+'"' SyntaxError: unterminated string literal (detected at line 1) 1 1
+"'''" SyntaxError: unterminated triple-quoted string literal (detected at line 1) 1 1
+"x = ''''" SyntaxError: unterminated triple-quoted string literal (detected at line 1) 1 5
+"x = 'it's'" SyntaxError: unterminated string literal (detected at line 1) 1 10
+"print('it's')" SyntaxError: unterminated string literal (detected at line 1) 1 12
+'print("a)' SyntaxError: unterminated string literal (detected at line 1) 1 7
+"print('a" SyntaxError: unterminated string literal (detected at line 1) 1 7
+'print(\'a")\nx' SyntaxError: unterminated string literal (detected at line 1) 1 7
+"  x = 1\ny = 'abc" IndentationError: unexpected indent 1 2
+"print x\ny = 'abc" SyntaxError: unterminated string literal (detected at line 2) 2 5
+'if x\n  y\nz = )' SyntaxError: unmatched ')' 3 5
+"x = (1\ny = 2\nz = 'abc" SyntaxError: unterminated string literal (detected at line 3) 3 5
+'def f(x):\n    return x\n\nclass A:\n    def g(self)\n        pass\n' SyntaxError: expected ':' 5 16
+"x = {\n 'a': 1\n 'b': 2\n}" SyntaxError: invalid syntax. Perhaps you forgot a comma? 2 7
+'foo(1,\n  2\nprint(3)' SyntaxError: '(' was never closed 1 4
+'if x == 1:\n  y\nelse if x:\n  z' SyntaxError: expected ':' 3 6
+'for i in range(3) print(i)' SyntaxError: invalid syntax 1 19
+'def f(x) return x' SyntaxError: expected ':' 1 10
+'while x < 3 do:\n  x' SyntaxError: invalid syntax 1 13
+'if x = 1 and y:\n a' SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='? 1 4
+'if a.b = 1:\n a' SyntaxError: cannot assign to attribute here. Maybe you meant '==' instead of '='? 1 4
+'return x y' SyntaxError: invalid syntax 1 10
+'x = [1,\n 2,\n 3\ny = 4\nz = 5' SyntaxError: '[' was never closed 1 5
+'a = 5 +\nb = 3' SyntaxError: invalid syntax 1 8
+'def f(a, b:\n  return a' SyntaxError: '(' was never closed 1 6
+"x = 'a' + b 'c'" SyntaxError: invalid syntax 1 13
+"print('a', b 'c')" SyntaxError: invalid syntax 1 14
+'f(a b=1)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 3
+'elif x:\n y' SyntaxError: invalid syntax 1 1
+'x = (1,\n2))' SyntaxError: unmatched ')' 2 3
+'import os, from sys' SyntaxError: invalid syntax 1 12
+'class A\n{\n}' SyntaxError: expected ':' 1 8
+'x = 5 y = 3' SyntaxError: invalid syntax 1 7
+'if True:\nprint(1)\n' IndentationError: expected an indented block after 'if' statement on line 1 2 1
+"def g():\n  '''doc\n  x = 1" SyntaxError: unterminated triple-quoted string literal (detected at line 3) 2 3
+'if x:\n  a\n else:\n  b' IndentationError: unindent does not match any outer indentation level 3 7
+'x = f(1, 2' SyntaxError: '(' was never closed 1 6
+'lambda x: return 1' SyntaxError: invalid syntax 1 11
+'[1, 2, 3' SyntaxError: '[' was never closed 1 1
+'a = [1, 2, 3)' SyntaxError: closing parenthesis ')' does not match opening parenthesis '[' 1 13
+'with open(x) as f\n  y' SyntaxError: expected ':' 1 18
+'try:\n  a\nexcept ValueError, e:\n  b' SyntaxError: multiple exception types must be parenthesized 3 8
+'x == 1:\n  y' SyntaxError: invalid syntax
+'def 1f(): pass' SyntaxError: invalid decimal literal 1 5
+'a-b = 3' SyntaxError: cannot assign to expression here. Maybe you meant '==' instead of '='? 1 1
+'x = 10 if y' SyntaxError: expected 'else' after 'if' expression 1 5
+"raise ValueError 'x'" SyntaxError: invalid syntax 1 18
+'print 5' SyntaxError: Missing parentheses in call to 'print'. Did you mean print(...)? 1 1
+"print('a')) " SyntaxError: unmatched ')' 1 11
+'x = "it\'s' SyntaxError: unterminated string literal (detected at line 1) 1 5
+'global x = 1' SyntaxError: invalid syntax 1 10
+'for i in 5\n  x' SyntaxError: expected ':' 1 11
+'import 5' SyntaxError: invalid syntax 1 8
+'from . import' SyntaxError: invalid syntax 1 14
+'1a = 3' SyntaxError: invalid decimal literal 1 1
+'a = 1.a' SyntaxError: invalid decimal literal 1 6
+'a b = 3' SyntaxError: invalid syntax 1 3
+'if not x = 3: pass' SyntaxError: invalid syntax 1 10
+'if (x = 3): pass' SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='? 1 5
+'while (x = f()): pass' SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='? 1 8
+'f(x for x in y if)' SyntaxError: invalid syntax 1 18
+'@f x\ndef g(): pass' SyntaxError: invalid syntax 1 4
+'else: x' SyntaxError: invalid syntax 1 1
+'a = b c d' SyntaxError: invalid syntax 1 7
+'a = (b c d)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 6
+'assert x = 1' SyntaxError: invalid syntax 1 10
+'del x y' SyntaxError: invalid syntax 1 7
+'x = y if z else' SyntaxError: invalid syntax 1 16
+'x = not' SyntaxError: invalid syntax 1 8
+'x = -' SyntaxError: invalid syntax 1 6
+'x[1 2]' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 3
+'x[1, 2 3]' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 6
+'x{1}' SyntaxError: invalid syntax 1 2
+'f(1)(2 3)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 6
+'x = [*a b]' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 7
+'f(*a b)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 4
+'f(**a b)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 5
+'{a: b c: d}' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 5
+'{a: b, c d}' SyntaxError: ':' expected after dictionary key 1 8
+'{a b: c}' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 2
+'(x for x y)' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 8
+'[x if y for z in w]' SyntaxError: expected 'else' after 'if' expression 1 2
+"x = 'a\n'b'" SyntaxError: unterminated string literal (detected at line 1) 1 5
+'x =+= 2' SyntaxError: invalid syntax 1 4
+'x =! 3' SyntaxError: invalid syntax 1 4
+'try:\n  x\nfinally x' SyntaxError: expected ':' 3 9
+'class A(B C): pass' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 9
+'class A(B, C D): pass' SyntaxError: invalid syntax. Perhaps you forgot a comma? 1 12

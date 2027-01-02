@@ -6,9 +6,10 @@ package parser
 
 import (
 	"bytes"
+	"fmt"
 	"strconv"
-
-	"github.com/donseba/gpython/py"
+	"strings"
+	"unicode"
 )
 
 // DecodeEscape unescapes a backslash-escaped buffer
@@ -23,20 +24,41 @@ func DecodeEscape(in *bytes.Buffer, byteMode bool) (out *bytes.Buffer, err error
 	}
 	out = new(bytes.Buffer)
 	runes := bytes.Runes(inBytes)
-	decodeHex := func(what byte, i, size int) error {
-		i++
-		if i+size <= len(runes) {
-			cout, err := strconv.ParseInt(string(runes[i:i+size]), 16, 32)
-			if err != nil {
-				return py.ExceptionNewf(py.ValueError, "invalid \\%c escape at position %d", what, i-2)
+	// fail makes the error for an escape with size hexadecimal digits, of which the letter is
+	// at position i.
+	fail := func(what string, i, size int) error {
+		end := i + 1
+		for end < len(runes) && end < i+1+size && isHexDigit(runes[end]) {
+			end++
+		}
+		if what == "N" {
+			for end < len(runes) && runes[end-1] != '}' {
+				end++
 			}
-			if byteMode {
-				out.WriteByte(byte(cout))
-			} else {
-				out.WriteRune(rune(cout))
+			return fmt.Errorf("(unicode error) 'unicodeescape' codec can't decode bytes in position %d-%d: unknown Unicode character name", i-1, end-1)
+		}
+		if byteMode {
+			return fmt.Errorf("(value error) invalid \\x escape at position %d", i-1)
+		}
+		return fmt.Errorf("(unicode error) 'unicodeescape' codec can't decode bytes in position %d-%d: truncated \\%s escape", i-1, end-1, what+strings.Repeat("X", size))
+	}
+	decodeHex := func(what string, i, size int) error {
+		if i+size >= len(runes) {
+			return fail(what, i, size)
+		}
+		for _, c := range runes[i+1 : i+1+size] {
+			if !isHexDigit(c) {
+				return fail(what, i, size)
 			}
+		}
+		value, err := strconv.ParseInt(string(runes[i+1:i+1+size]), 16, 64)
+		if err != nil || value > unicode.MaxRune {
+			return fmt.Errorf("(unicode error) 'unicodeescape' codec can't decode bytes in position %d-%d: illegal Unicode character", i-1, i+size)
+		}
+		if byteMode {
+			out.WriteByte(byte(value))
 		} else {
-			return py.ExceptionNewf(py.ValueError, "truncated \\%c escape at position %d", what, i-2)
+			out.WriteRune(rune(value))
 		}
 		return nil
 	}
@@ -49,7 +71,7 @@ func DecodeEscape(in *bytes.Buffer, byteMode bool) (out *bytes.Buffer, err error
 		}
 		i++
 		if i >= len(runes) {
-			return nil, py.ExceptionNewf(py.ValueError, "Trailing \\ in string")
+			return nil, fmt.Errorf("trailing \\ in string")
 		}
 		c = runes[i]
 		switch c {
@@ -92,7 +114,7 @@ func DecodeEscape(in *bytes.Buffer, byteMode bool) (out *bytes.Buffer, err error
 			}
 		case 'x':
 			// \xhh exactly 2 characters of hex
-			err = decodeHex('x', i, 2)
+			err = decodeHex("x", i, 2)
 			if err != nil {
 				return nil, err
 			}
@@ -108,7 +130,7 @@ func DecodeEscape(in *bytes.Buffer, byteMode bool) (out *bytes.Buffer, err error
 				ignoreEscape = true
 				break
 			}
-			err = decodeHex('u', i, 4)
+			err = decodeHex("u", i, 4)
 			if err != nil {
 				return nil, err
 			}
@@ -120,7 +142,7 @@ func DecodeEscape(in *bytes.Buffer, byteMode bool) (out *bytes.Buffer, err error
 				break
 			}
 
-			err = decodeHex('U', i, 8)
+			err = decodeHex("U", i, 8)
 			if err != nil {
 				return nil, err
 			}
@@ -131,8 +153,8 @@ func DecodeEscape(in *bytes.Buffer, byteMode bool) (out *bytes.Buffer, err error
 				ignoreEscape = true
 				break
 			}
-			// FIXME go can't do this as builtin so ignore for the moment
-			ignoreEscape = true
+			// Go does not have the names of characters
+			return nil, fail("N", i, 0)
 		default:
 			ignoreEscape = true
 		}
@@ -144,4 +166,8 @@ func DecodeEscape(in *bytes.Buffer, byteMode bool) (out *bytes.Buffer, err error
 		}
 	}
 	return out, nil
+}
+
+func isHexDigit(c rune) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }

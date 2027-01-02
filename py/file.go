@@ -12,6 +12,7 @@ package py
 import (
 	"io"
 	"os"
+	"syscall"
 )
 
 var FileType = NewType("file", `represents an open file`)
@@ -236,21 +237,13 @@ func OpenFile(filename, mode string, buffering int) (Object, error) {
 
 	f, err := os.OpenFile(filename, fmode, 0666)
 	if err != nil {
-		switch {
-		case os.IsExist(err):
-			return nil, ExceptionNewf(FileExistsError, "%s", err.Error())
-
-		case os.IsNotExist(err):
-			return nil, ExceptionNewf(FileNotFoundError, "%s", err.Error())
-		}
-
-		return nil, ExceptionNewf(OSError, "%s", err.Error())
+		return nil, NewOSError(err, filename)
 	}
 
 	if finfo, err := f.Stat(); err == nil {
 		if finfo.IsDir() {
 			f.Close()
-			return nil, ExceptionNewf(IsADirectoryError, "Is a directory: '%s'", filename)
+			return nil, NewOSError(syscall.EISDIR, filename)
 		}
 	}
 

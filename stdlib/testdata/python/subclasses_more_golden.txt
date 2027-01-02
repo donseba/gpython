@@ -1,0 +1,82 @@
+r r r r r r
+["a", 3, [1], {"a": 1}, 1.5, 1, "b", {"k": 1}, {"1": 1}]
+[1]
+1 True {'a': 1}
+{'x': 1}
+None
+3 3
+a-b
+   a|'b'
+a 3 'c'
+1
+[2]
+2.0
+1.2
+12
+1.5
+bb
+Axx
+97
+['a', 'b']
+1
+[1, 2]
+2020-01-02
+3
+5
+[1, 3]
+0xff
+b'\x00\x00'
+(3, 1)
+3
+FileNotFoundError [Errno 2] No such file or directory: '/nonexistent'
+True
+2
+(1+2j)
+[0, 0]
+True
+1
+True
+zbc
+a..
+(1, 'a')
+2
+2 days, 0:00:00
+[(1, 'a')]
+x
+None
+int list str obj num int int
+{'x': <class 'int'>, 'return': <class 'str'>} k doc
+True [V(a=1), V(a=2)]
+TypeError O() takes no arguments
+TypeError object.__init__() takes exactly one argument (the instance to initialize)
+<class '__main__.O3'>
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+2
+[5, 4, 3, 2, 1] 5
+[1, 2, 3] 3
+3 3
+True
+False
+True
+True
+False
+False
+False
+True
+True
+True
+False
+False
+TypeError startswith first arg must be str or a tuple of str, not int
+TypeError endswith first arg must be str or a tuple of str, not int
+True
+TypeError tuple for endswith must only contain str, not int
+TypeError tuple for startswith must only contain str, not int
+TypeError tuple for endswith must only contain str, not int
+ValueError lt
+TypeError '<' not supported between instances of 'str' and 'int'
+ZeroDivisionError division by zero
+M
+TypeError object.__init__() takes exactly one argument (the instance to initialize)
+<class '__main__.P1'>
+[(6, 'b'), (7, 'c')] []

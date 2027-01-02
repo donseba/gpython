@@ -1,0 +1,44 @@
+P(x=1, y=2, tags=[]) True True 3 False P(x=3, y=0, tags=[]) False P(x: int, y: int = 0, tags: list = <factory>)
+TypeError P.__init__() missing 1 required positional argument: 'x'
+TypeError P.__init__() takes from 2 to 4 positional arguments but 5 were given
+TypeError P.__init__() got an unexpected keyword argument 'z'
+TypeError unhashable type: 'P'
+TypeError '<' not supported between instances of 'P' and 'P'
+FrozenInstanceError cannot assign to field 'a'
+FrozenInstanceError cannot delete field 'a'
+FrozenInstanceError cannot assign to field 'zz'
+True True [F(a=1, b='a'), F(a=1, b='z'), F(a=3, b='q')] True 1
+TypeError '<' not supported between instances of 'F' and 'int'
+{'x': 1, 'y': 2, 'tags': []} (1, 2, []) P(x=9, y=2, tags=[]) ['x', 'y', 'tags'] True True False
+Q(x=1, y=0, tags=[], z='z') Q(x=1, y=2, tags=[], z='k') ['x', 'y', 'tags', 'z'] 5 6
+N(p=P(x=1, y=0, tags=[]), l=[P(x=2, y=0, tags=[])], d={'a': P(x=3, y=0, tags=[])})
+{'p': {'x': 1, 'y': 0, 'tags': []}, 'l': [{'x': 2, 'y': 0, 'tags': []}], 'd': {'a': {'x': 3, 'y': 0, 'tags': []}}}
+((1, 0, []), [(2, 0, [])], {'a': (3, 0, [])})
+True False
+True
+I(a=2, e=4) 10 True 3
+ValueError field b is declared with init=False, it cannot be specified with replace()
+7
+TypeError non-default argument 'b' follows default argument
+ValueError mutable default <class 'list'> for field a is not allowed: use default_factory
+K(a=1, b=3, c=2)
+TypeError K.__init__() takes from 2 to 3 positional arguments but 4 were given
+K(a=1, b=1, c=5)
+K2(a=1, b=3)
+TypeError K2.__init__() takes 1 positional argument but 2 were given
+own True
+False True
+True
+D(a=1, b=2, c=5) 3
+Self1(self=4)
+Tree(v=1, kids=[...])
+_DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=False,match_args=True,kw_only=False,slots=False,weakref_slot=False)
+TypeError must be called with a dataclass type or instance
+TypeError asdict() should be called on dataclass instances
+TypeError replace() should be called on dataclass instances
+TypeError cannot inherit non-frozen dataclass from a frozen one
+TypeError 'a' is a field but has no type annotation
+TypeError Cannot overwrite attribute __lt__ in class X. Consider using functools.total_ordering
+Box(item=3) Box(item='a') __main__.Box[int]
+Sup! {'x': <class 'int'>, 'y': <class 'int'>, 'tags': <class 'list'>, 'return': None} ('x', 'y', 'tags') P.__init__
+1

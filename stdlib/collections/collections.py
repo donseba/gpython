@@ -9,127 +9,34 @@ _keywords = frozenset("""False None True and as assert async await break class c
     return try while with yield""".split())
 
 
-class _NamedTuple:
-    # Go code finds the values of an instance by _fields and _items, see TupleItems.
-    _fields = ()
-    _field_defaults = {}
-
-    def __new__(cls, *args, **kwargs):
-        fields = cls._fields
-        if kwargs or len(args) != len(fields):
-            args = cls._bind(args, kwargs)
-        self = object.__new__(cls)
-        self.__dict__["_items"] = args
-        return self
-
-    @classmethod
-    def _bind(cls, args, kwargs):
-        fields = cls._fields
-        name = cls.__name__ + ".__new__()"
-        if len(args) > len(fields):
-            raise TypeError("%s takes %d positional arguments but %d were given" % (name, len(fields) + 1, len(args) + 1))
-        values = list(args)
-        missing = []
-        for field in fields[len(args):]:
-            if field in kwargs:
-                values.append(kwargs.pop(field))
-            elif field in cls._field_defaults:
-                values.append(cls._field_defaults[field])
-            else:
-                missing.append(repr(field))
-        for field in kwargs:
-            if field in fields:
-                raise TypeError("%s got multiple values for argument %r" % (name, field))
-            raise TypeError("%s got an unexpected keyword argument %r" % (name, field))
-        if missing:
-            text = missing[-1]
-            if len(missing) == 2:
-                text = " and ".join(missing)
-            elif len(missing) > 2:
-                text = ", ".join(missing[:-1]) + ", and " + text
-            raise TypeError("%s missing %d required positional argument%s: %s" % (
-                name, len(missing), "s" if len(missing) > 1 else "", text))
-        return tuple(values)
-
-    @classmethod
-    def _make(cls, iterable):
-        "Make a new %s of the values of iterable"
-        values = tuple(iterable)
-        if len(values) != len(cls._fields):
-            raise TypeError("Expected %d arguments, got %d" % (len(cls._fields), len(values)))
-        return cls(*values)
-
-    def _asdict(self):
-        "Return a dict with the values by their names"
-        return dict(zip(self._fields, self._items))
-
-    def _replace(self, **kwargs):
-        "Return a copy with other values for some of the fields"
-        values = [kwargs.pop(field, value) for field, value in zip(self._fields, self._items)]
-        if kwargs:
-            raise ValueError("Got unexpected field names: %r" % list(kwargs))
-        return self._make(values)
-
-    def __repr__(self):
-        values = ["%s=%r" % pair for pair in zip(self._fields, self._items)]
-        return self.__class__.__name__ + "(" + ", ".join(values) + ")"
-
-    def __iter__(self):
-        return iter(self._items)
-
-    def __len__(self):
-        return len(self._items)
-
-    def __bool__(self):
-        return len(self._items) > 0
-
-    def __getitem__(self, key):
-        return self._items[key]
-
-    def __contains__(self, value):
-        return value in self._items
-
-    def __hash__(self):
-        return hash(self._items)
-
-    def __eq__(self, other):
-        return self._items == tuple(other) if isinstance(other, tuple) else NotImplemented
-
-    def __ne__(self, other):
-        return self._items != tuple(other) if isinstance(other, tuple) else NotImplemented
-
-    def __lt__(self, other):
-        return self._items < tuple(other) if isinstance(other, tuple) else NotImplemented
-
-    def __le__(self, other):
-        return self._items <= tuple(other) if isinstance(other, tuple) else NotImplemented
-
-    def __gt__(self, other):
-        return self._items > tuple(other) if isinstance(other, tuple) else NotImplemented
-
-    def __ge__(self, other):
-        return self._items >= tuple(other) if isinstance(other, tuple) else NotImplemented
-
-    def __add__(self, other):
-        return self._items + tuple(other) if isinstance(other, tuple) else NotImplemented
-
-    def __radd__(self, other):
-        return tuple(other) + self._items if isinstance(other, tuple) else NotImplemented
-
-    def __mul__(self, count):
-        return self._items * count
-
-    __rmul__ = __mul__
-
-    def count(self, value):
-        return self._items.count(value)
-
-    def index(self, value, *args):
-        return self._items.index(value, *args)
+def _make(cls, iterable):
+    "Make a new one of the values of iterable"
+    values = tuple(iterable)
+    if len(values) != len(cls._fields):
+        raise TypeError("Expected %d arguments, got %d" % (len(cls._fields), len(values)))
+    return tuple.__new__(cls, values)
 
 
-def _field(i):
-    return property(lambda self: self._items[i])
+def _asdict(self):
+    "Return a dict with the values by their names"
+    return dict(zip(self._fields, self))
+
+
+def _replace(self, **kwargs):
+    "Return a copy with other values for some of the fields"
+    values = [kwargs.pop(field, value) for field, value in zip(self._fields, self)]
+    if kwargs:
+        raise ValueError("Got unexpected field names: %r" % list(kwargs))
+    return self._make(values)
+
+
+def _repr(self):
+    values = ["%s=%r" % pair for pair in zip(self._fields, self)]
+    return self.__class__.__name__ + "(" + ", ".join(values) + ")"
+
+
+def _field(i, name):
+    return property(_itemgetter(i), None, None, "Alias for field number %d" % i)
 
 
 def namedtuple(typename, field_names, *, rename=False, defaults=None, module=None):
@@ -155,23 +62,26 @@ def namedtuple(typename, field_names, *, rename=False, defaults=None, module=Non
             raise ValueError("Encountered duplicate field name: %r" % name)
         seen.add(name)
 
-    values = {}
-    if defaults is not None:
-        defaults = tuple(defaults)
-        if len(defaults) > len(names):
-            raise TypeError("Got more default values than field names")
-        values = dict(zip(names[len(names) - len(defaults):], defaults))
+    defaults = () if defaults is None else tuple(defaults)
+    if len(defaults) > len(names):
+        raise TypeError("Got more default values than field names")
 
-    class result(_NamedTuple):
-        _fields = tuple(names)
-        _field_defaults = values
-
-    result.__name__ = result.__qualname__ = typename
-    result.__module__ = module or "__main__"
-    result.__doc__ = "%s(%s)" % (typename, ", ".join(names))
+    # The names are checked above, so this is only a function with these arguments
+    variables = {"_new": tuple.__new__}
+    args = ", ".join(names)
+    exec("def __new__(_cls, %s): return _new(_cls, (%s))" % (args, args + "," if args else ""), variables)
+    new = variables["__new__"]
+    new.__qualname__ = typename + ".__new__"
+    new.__defaults__ = defaults or None
+    namespace = {
+        "__new__": new, "__repr__": _repr, "__doc__": "%s(%s)" % (typename, args), "__module__": module or "__main__",
+        "__match_args__": tuple(names), "_fields": tuple(names), "_make": classmethod(_make),
+        "_asdict": _asdict, "_replace": _replace,
+        "_field_defaults": dict(zip(names[len(names) - len(defaults):], defaults)),
+    }
     for i, name in enumerate(names):
-        setattr(result, name, _field(i))
-    return result
+        namespace[name] = _field(i, name)
+    return type(typename, (tuple,), namespace)
 
 
 class ChainMap:

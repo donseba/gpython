@@ -1,0 +1,54 @@
+Color.RED <Color.RED: 1> RED 1 <enum 'Color'> <enum 'Color'> [<Color.RED: 1>, <Color.GREEN: 2>, <Color.BLUE: 3>] 3 True Color.GREEN Color.BLUE
+{'RED': <Color.RED: 1>, 'GREEN': <Color.GREEN: 2>, 'BLUE': <Color.BLUE: 3>, 'ROUGE': <Color.RED: 1>} red! Color.RED 2 True False True True True 1
+ValueError 9 is not a valid Color
+KeyError 'X'
+AttributeError type object 'Color' has no attribute 'X'
+TypeError '<' not supported between instances of 'Color' and 'Color'
+AttributeError cannot reassign member 'RED'
+AttributeError 'Color' cannot delete member 'RED'.
+AttributeError <enum 'Enum'> cannot set attribute 'value'
+TypeError <enum 'X'> cannot extend <enum 'Color'>
+TypeError 'A' already defined as 1
+True
+Color.RED <Color.RED: 1>    Color.RED
+Color.RED
+True
+False
+[<Color.BLUE: 3>, <Color.GREEN: 2>, <Color.RED: 1>]
+True
+[('X', 1), ('Y', 2), ('Z', 10), ('W', 11)]
+1 <P.LOW: 1> True 2 [<P.LOW: 1>, <P.HIGH: 5>, <P.MID: 6>] 5 True 1 5 20 6 6 <class 'int'> True
+aa <S.AA: 'aa'> BEE True bee bee xaa 3
+C.A <C.A: 'a'> True C.B C.A a ab
+F.R <F.R: 1> F.RW <F.R|X: 5> F.RW True False F.W|X F(0) <F: 0> False F.R|X [<F.R: 1>, <F.W: 2>, <F.X: 4>] [<F.R: 1>, <F.W: 2>] F.W F.W 3 2 F.R|W|X ['R', 'W', 'X']
+ValueError <flag 'F'> invalid value 99
+    given 0b0 1100011
+  allowed 0b0 0000111
+TypeError unsupported operand type(s) for |: 'F' and 'int'
+TypeError unsupported operand type(s) for 'in': 'int' and 'F'
+6 <IF.R|W: 6> 12 <IF: 8> <IF.R|8: 12> 5 3 <IF.W|X: 3> 4 7 True <IF: 0> 5
+9.81 Planet.MARS (5.97e+24, 6370000.0) Planet.MARS
+Co.NL English nl
+M.A
+ValueError 'x' is not a valid M
+ValueError duplicate values found in <enum 'V'>: B -> A
+[<An.CAT: 1>, <An.DOG: 2>] An.CAT An.CAT
+[<An.A: 5>, <An.B: 6>]
+[<Q.a: 1>, <Q.b: 'z'>] [<I.x: 1>, <I.y: 2>]
+[<N.NORTH: 'north'>, <N.SOUTH: 'south'>]
+2 5 3
+Shape.B Shape.A
+hi Q True
+mix MX.A
+True True
+custom <Str.A: 1> custom
+ValueError invalid enum 'Bad': missing values 2, 3
+TypeError <enum 'E0'> has no members; specify `names=()` if you meant to create a new, empty, enum
+[]
+True [<Ord.A: 1>, <Ord.B: 2>]
+<enum 'Color'> Color Color True None <class 'enum.EnumType'>
+conform <FlagBoundary.STRICT: 'strict'>
+Cf.A|B <Cf: 0>
+Tt.A 1 <Tt.A: (1, 2)>
+1.0 Fl.HALF <Fl.HALF: 0.5>
+True ['light', 'name', 'value']

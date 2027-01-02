@@ -1,0 +1,149 @@
+typing.List[int]
+typing.Dict[str, int]
+typing.Optional[int]
+typing.Union[int, str]
+typing.Optional[int]
+<class 'int'>
+typing.Union[int, str]
+typing.Optional[typing.List[int]]
+typing.Tuple[int, ...]
+typing.Tuple[()]
+typing.Tuple[int, str]
+typing.Callable[[int], str]
+typing.Callable[..., int]
+typing.Callable[[], NoneType]
+typing.Any
+~T
+typing.List[~T]
+typing.List[int]
+typing.Dict[str, typing.List[int]]
+typing.Literal[1, 'a', None]
+typing.Final[int]
+typing.ClassVar[int]
+typing.Annotated[int, 'x', 3]
+typing.Type[int]
+typing.Iterable[int]
+typing.List
+typing.Set[int]
+typing.FrozenSet[int]
+typing.Deque[int]
+typing.DefaultDict[str, int]
+typing.Counter[str]
+typing.Union[int, str, NoneType]
+typing.Optional[ForwardRef('Foo')]
+typing.List[ForwardRef('Foo')]
+typing.NoReturn
+typing.Self
+typing.Never
+typing.TypeAlias
+typing.Sequence[int]
+typing.Mapping[str, int]
+typing.Union[int, typing.List[int]]
+typing.Optional[typing.List[int]]
+typing.Optional[typing.List[int]]
+typing.Union[~T, int]
+typing.Generator[int, NoneType, str]
+typing.Iterator
+typing.Hashable
++Q
+<class 'int'>
+(<class 'int'>, <class 'str'>)
+typing.Callable[[int], int]
+typing.Optional[int]
+list[int]
+dict[str, int]
+~P
+typing.TypeGuard[int]
+typing.Required[int]
+typing.Tuple
+typing.Optional
+typing.Union
+typing.Callable
+typing.Generic[~T]
+typing.ContextManager[int]
+typing.IO[str]
+<class 'typing.TextIO'>
+~AnyStr
+<class 'typing.SupportsInt'>
+TypeError Too many arguments for typing.List; actual 2, expected 1
+TypeError Too few arguments for typing.Dict; actual 1, expected 2
+TypeError typing.Optional requires a single type. Got (<class 'int'>, <class 'str'>).
+TypeError Type List cannot be instantiated; use list() instead
+TypeError Subscripted generics cannot be used with class and instance checks
+True
+TypeError typing.Any cannot be used with isinstance()
+TypeError Any cannot be instantiated
+TypeError Cannot take a Union of no types.
+True
+False
+True
+typing.List[3]
+TypeError Callable must be used as Callable[[arg, ...], result].
+typing.Callable[[int], str]
+True
+True
+True
+True
+1
+True
+TypeError A single constraint is not allowed
+TypeError Cannot instantiate typing.Optional
+False
+True
+True
+True
+TypeError typing.NoReturn is not subscriptable
+TypeError typing.List[int] is not a generic class
+3 __main__.Stack[int] (~T,) __main__.Stack[int] (typing.Generic[~T],) True True (<class '__main__.Stack'>, <class 'typing.Generic'>, <class 'object'>)
+TypeError Too many arguments for <class '__main__.Stack'>; actual 2, expected 1
+TypeError Subscripted generics cannot be used with class and instance checks
+__main__.Pair[int, str] (~V,) __main__.SP[int] (<class '__main__.Pair'>, <class '__main__.Stack'>) (<class '__main__.SP'>, <class '__main__.Pair'>, <class '__main__.Stack'>, <class 'typing.Generic'>, <class 'object'>)
+TypeError Some type variables (~V) are not listed in Generic[~K]
+[1] (<class '__main__.LL'>, <class 'list'>, <class 'typing.Generic'>, <class 'object'>) (typing.List[int],)
+__main__.LL[int]
+5 (<class '__main__.DD'>, <class 'dict'>, <class 'typing.Generic'>, <class 'object'>)
+Emp(name='Bob', age=3) hi Bob 3 True ('name', 'age') {'age': 3} Emp(name='Bob', age=4) {'name': 'Bob', 'age': 3} True {'name': <class 'str'>, 'age': <class 'int'>} (<class 'tuple'>,) Bob 2 doc
+Bob 3
+TypeError Emp.__new__() missing 1 required positional argument: 'name'
+TypeError Emp.__new__() takes from 2 to 3 positional arguments but 4 were given
+E2(a=1, b='x') {'a': <class 'int'>, 'b': <class 'str'>}
+{'title': 'x', 'year': 2} <class 'dict'> {'title': <class 'str'>, 'year': <class 'int'>} True ['title', 'year', 'z'] ['extra'] True Mv
+TypeError TypedDict does not support instance and class checks
+{'a': 1}
+True False True
+TypeError Instance and class checks can only be used with @runtime_checkable protocols
+TypeError Protocols cannot be instantiated
+None True True False True True
+5 __main__.UserId <class 'int'> typing.Optional[__main__.UserId]
+a False
+3 2
+{'a': <class 'int'>, 'b': typing.Optional[str], 'c': <class 'int'>, 'd': typing.List[int], 'return': <class '__main__.Stack'>}
+{'a': 'int', 'b': typing.Optional[ForwardRef('str')], 'c': <class 'int'>, 'd': 'List[int]', 'return': 'Stack'}
+{'a': <class 'int'>, 'b': <class 'int'>, 'c': <class '__main__.An'>} {'a': <class 'int'>, 'b': typing.Annotated[int, 3], 'c': <class '__main__.An'>} {'x': <class '__main__.An'>, 'return': <class 'NoneType'>}
+TypeError 3 is not a module, class, method, or function.
+<class 'list'> (<class 'int'>,)
+<class 'list'> (<class 'int'>,)
+typing.Union (<class 'int'>, <class 'str'>)
+<class 'types.UnionType'> (<class 'int'>, <class 'str'>)
+typing.Union (<class 'int'>, <class 'NoneType'>)
+<class 'dict'> (<class 'str'>, <class 'int'>)
+<class 'collections.abc.Callable'> ([<class 'int'>], <class 'str'>)
+<class 'collections.abc.Callable'> (Ellipsis, <class 'str'>)
+typing.Literal (1, 2)
+None ()
+<class 'list'> ()
+<class '__main__.Stack'> (<class 'int'>,)
+<class 'typing.Generic'> ()
+<class 'tuple'> (<class 'int'>, Ellipsis)
+<class 'collections.abc.Callable'> ([<class 'int'>], <class 'str'>)
+typing.ClassVar (<class 'int'>,)
+True
+AssertionError Expected code to be unreachable, but got: 3
+3 <class 'list'> (<class 'int'>,) <class 'list'>
+ForwardRef('x')
+<class 'typing._GenericAlias'> <class 'typing.TypeVar'> <class 'typing._AnyMeta'> <class 'typing._UnionGenericAlias'>
+{'nxt': typing.Optional[__main__.Node[~T]]}
+1
+[1] True
+TypeError Can't instantiate abstract class It2 without an implementation for abstract method '__iter__'
+builtins True True True True

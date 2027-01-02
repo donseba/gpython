@@ -6,7 +6,7 @@
 
 from collections import namedtuple as _namedtuple
 
-WRAPPER_ASSIGNMENTS = ("__module__", "__name__", "__qualname__", "__doc__")
+WRAPPER_ASSIGNMENTS = ("__module__", "__name__", "__qualname__", "__doc__", "__annotations__")
 WRAPPER_UPDATES = ("__dict__",)
 
 _missing = object()
@@ -210,12 +210,33 @@ def singledispatch(func):
                 return registry[base]
         return func
 
+    def classes(cls):
+        found = getattr(cls, "__args__", (cls,)) if "Union" in type(cls).__name__ else (cls,)
+        if all(isinstance(each, type) for each in found):
+            return found
+        return ()
+
     def register(cls, function=None):
-        if not isinstance(cls, type):
-            raise TypeError("Invalid first argument to `register()`: %r. Use a class." % (cls,))
+        found = classes(cls)
         if function is None:
-            return lambda function: register(cls, function)
-        registry[cls] = function
+            if found:
+                return lambda function: register(cls, function)
+            hints = getattr(cls, "__annotations__", {})
+            if not hints:
+                raise TypeError("Invalid first argument to `register()`: %r. Use either `@register(some_class)` "
+                                "or plain `@register` on an annotated function." % (cls,))
+            function = cls
+            code = getattr(function, "__code__", None)
+            names = code.co_varnames if code else tuple(hints)
+            name = next((name for name in names if name in hints), "return")
+            cls = hints[name]
+            found = classes(cls)
+            if not found:
+                raise TypeError("Invalid annotation for %r. %r is not a class." % (name, cls))
+        if not found:
+            raise TypeError("Invalid first argument to `register()`. %r is not a class or union type." % (cls,))
+        for each in found:
+            registry[each] = function
         return function
 
     def wrapper(*args, **keywords):

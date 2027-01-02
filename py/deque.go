@@ -15,6 +15,8 @@ type Deque struct {
 	maxLen int // or -1
 	change int // counts the changes, so that an iterator notices them
 	limits *Limits
+
+	object *subclassed // of a class of a script, or nil
 }
 
 // DequeType is made in init, because it and the methods of Deque refer to each other.
@@ -24,7 +26,12 @@ var DequeType *Type
 func NewDeque(items []Object) *Deque { return &Deque{items: items, maxLen: -1} }
 
 // Type of this Deque object
-func (d *Deque) Type() *Type { return DequeType }
+func (d *Deque) Type() *Type {
+	if d.object != nil {
+		return d.object.class
+	}
+	return DequeType
+}
 
 // Items returns the values, which are shared with the deque.
 func (d *Deque) Items() []Object { return d.items[d.start:] }

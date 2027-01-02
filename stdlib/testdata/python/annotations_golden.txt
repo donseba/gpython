@@ -1,0 +1,19 @@
+list[int] dict[str, list[int]] int | None None | int int | str list[int] | None tuple[int, ...] type[int] set['A'] tuple[()]
+[1, 2] <class 'list'> (<class 'int'>,) True True <class 'types.GenericAlias'> <class 'types.UnionType'> True True
+True True False True True
+TypeError isinstance() argument 2 cannot be a parameterized generic
+TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+TypeError type 'int' is not subscriptable
+TypeError unsupported operand type(s) for |: 'int' and 'type'
+TypeError list[int] is not a generic class
+TypeError unsupported operand type(s) for |: 'str' and 'NoneType'
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 2 must be a class, a tuple of classes, or a union
+__main__.S[int] [1] <class '__main__.S'>
+[1] (<class '__main__.L'>, <class 'list'>, <class 'object'>) (list[int],)
+{'a': <class 'int'>, 'b': 'str', 'c': list[int], 'd': int | None, 'e': <class 'float'>, 'return': None} 1
+{}
+{'b': <class 'int'>, 'a': list[str], 'c': 'P', 'e': <class 'float'>} {} {'x': <class 'int'>, 'y': <class 'str'>}
+type object 'P' has no attribute 'b'
+cannot access local variable 'q' where it is not associated with a value
+7

@@ -48,49 +48,8 @@ func applyTrailers(expr ast.Expr, trailers []ast.Expr) ast.Expr {
 
 // Set the context for expr
 func setCtx(yylex yyLexer, expr ast.Expr, ctx ast.ExprContext) {
-	setctxer, ok := expr.(ast.SetCtxer)
-	if !ok {
-		expr_name := ""
-		switch expr.(type) {
-		case *ast.Lambda:
-			expr_name = "lambda"
-		case *ast.Call:
-			expr_name = "function call"
-		case *ast.BoolOp, *ast.BinOp, *ast.UnaryOp:
-			expr_name = "operator"
-		case *ast.GeneratorExp:
-			expr_name = "generator expression"
-		case *ast.Yield, *ast.YieldFrom:
-			expr_name = "yield expression"
-		case *ast.ListComp:
-			expr_name = "list comprehension"
-		case *ast.SetComp:
-			expr_name = "set comprehension"
-		case *ast.DictComp:
-			expr_name = "dict comprehension"
-		case *ast.Dict, *ast.Set, *ast.Num, *ast.Str, *ast.Bytes:
-			expr_name = "literal"
-		case *ast.NameConstant:
-			expr_name = "keyword"
-		case *ast.Ellipsis:
-			expr_name = "Ellipsis"
-		case *ast.Compare:
-			expr_name = "comparison"
-		case *ast.IfExp:
-			expr_name = "conditional expression"
-		default:
-			expr_name = fmt.Sprintf("unexpected %T", expr)
-		}
-		action := "assign to"
-		if ctx == ast.Del {
-			action = "delete"
-		}
-		yylex.(*yyLex).SyntaxErrorf("can't %s %s", action, expr_name)
-		return
-	}
-	setctxer.SetCtx(ctx)
+	setContext(yylex, expr, ctx, false)
 }
-
 // Set the context for all the items in exprs
 func setCtxs(yylex yyLexer, exprs []ast.Expr, ctx ast.ExprContext) {
 	for i := range exprs {
@@ -450,7 +409,7 @@ tfpdeftests1:
 		if $<expr>3 != nil {
 			$<exprs>$ = append($<exprs>$, $<expr>3)
 		} else if len($<exprs>$) > 0 {
-			yylex.(*yyLex).SyntaxError("non-default argument follows default argument")
+			yylex.(*yyLex).errorAt($<pos>3, "parameter without a default follows parameter with a default")
 		}
 	}
 
@@ -472,24 +431,56 @@ typedargslist:
 |	tfpdeftests1 ',' '*' optional_tfpdef tfpdeftests
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5}
+		checkStar(yylex, $$, $<pos>3)
+	}
+|	tfpdeftests1 ',' '*' optional_tfpdef tfpdeftests ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5}
+		checkStar(yylex, $$, $<pos>3)
 	}
 |	tfpdeftests1 ',' '*' optional_tfpdef tfpdeftests ',' STARSTAR tfpdef
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5, Kwarg: $8}
+		checkStar(yylex, $$, $<pos>3)
+	}
+|	tfpdeftests1 ',' '*' optional_tfpdef tfpdeftests ',' STARSTAR tfpdef ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5, Kwarg: $8}
+		checkStar(yylex, $$, $<pos>3)
 	}
 |	tfpdeftests1 ',' STARSTAR tfpdef
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Kwarg: $4}
+	}
+|	tfpdeftests1 ',' STARSTAR tfpdef ','
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Kwarg: $4}
 	}
 |	'*' optional_tfpdef tfpdeftests
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3}
+		checkStar(yylex, $$, $<pos>1)
+	}
+|	'*' optional_tfpdef tfpdeftests ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3}
+		checkStar(yylex, $$, $<pos>1)
 	}
 |	'*' optional_tfpdef tfpdeftests ',' STARSTAR tfpdef
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3, Kwarg: $6}
+		checkStar(yylex, $$, $<pos>1)
+	}
+|	'*' optional_tfpdef tfpdeftests ',' STARSTAR tfpdef ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3, Kwarg: $6}
+		checkStar(yylex, $$, $<pos>1)
 	}
 |	STARSTAR tfpdef
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Kwarg: $2}
+	}
+|	STARSTAR tfpdef ','
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Kwarg: $2}
 	}
@@ -544,7 +535,7 @@ vfpdeftests1:
 		if $<expr>3 != nil {
 			$<exprs>$ = append($<exprs>$, $<expr>3)
 		} else if len($<exprs>$) > 0 {
-			yylex.(*yyLex).SyntaxError("non-default argument follows default argument")
+			yylex.(*yyLex).errorAt($<pos>3, "parameter without a default follows parameter with a default")
 		}
 	}
 
@@ -566,24 +557,56 @@ varargslist:
 |	vfpdeftests1 ',' '*' optional_vfpdef vfpdeftests
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5}
+		checkStar(yylex, $$, $<pos>3)
+	}
+|	vfpdeftests1 ',' '*' optional_vfpdef vfpdeftests ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5}
+		checkStar(yylex, $$, $<pos>3)
 	}
 |	vfpdeftests1 ',' '*' optional_vfpdef vfpdeftests ',' STARSTAR vfpdef
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5, Kwarg: $8}
+		checkStar(yylex, $$, $<pos>3)
+	}
+|	vfpdeftests1 ',' '*' optional_vfpdef vfpdeftests ',' STARSTAR vfpdef ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Vararg: $4, Kwonlyargs: $5, KwDefaults: $<exprs>5, Kwarg: $8}
+		checkStar(yylex, $$, $<pos>3)
 	}
 |	vfpdeftests1 ',' STARSTAR vfpdef
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Kwarg: $4}
+	}
+|	vfpdeftests1 ',' STARSTAR vfpdef ','
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Args: $1, Defaults: $<exprs>1, Kwarg: $4}
 	}
 |	'*' optional_vfpdef vfpdeftests
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3}
+		checkStar(yylex, $$, $<pos>1)
+	}
+|	'*' optional_vfpdef vfpdeftests ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3}
+		checkStar(yylex, $$, $<pos>1)
 	}
 |	'*' optional_vfpdef vfpdeftests ',' STARSTAR vfpdef
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3, Kwarg: $6}
+		checkStar(yylex, $$, $<pos>1)
+	}
+|	'*' optional_vfpdef vfpdeftests ',' STARSTAR vfpdef ','
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Vararg: $2, Kwonlyargs: $3, KwDefaults: $<exprs>3, Kwarg: $6}
+		checkStar(yylex, $$, $<pos>1)
 	}
 |	STARSTAR vfpdef
+	{
+		$$ = &ast.Arguments{Pos: $<pos>$, Kwarg: $2}
+	}
+|	STARSTAR vfpdef ','
 	{
 		$$ = &ast.Arguments{Pos: $<pos>$, Kwarg: $2}
 	}
@@ -682,7 +705,7 @@ expr_stmt:
 	testlist_star_expr augassign yield_expr_or_testlist
 	{
 		target := $1
-		setCtx(yylex, target, ast.Store)
+		setAugmented(yylex, target)
 		$$ = &ast.AugAssign{StmtBase: ast.StmtBase{Pos: $<pos>$}, Target: target, Op: $2, Value: $3}
 	}
 |	testlist_star_expr equals_yield_expr_or_testlist_star_expr
@@ -691,7 +714,7 @@ expr_stmt:
 		targets = append(targets, $2...)
 		value := targets[len(targets)-1]
 		targets = targets[:len(targets)-1]
-		setCtxs(yylex, targets, ast.Store)
+		setTargets(yylex, targets, value)
 		$$ = &ast.Assign{StmtBase: ast.StmtBase{Pos: $<pos>$}, Targets: targets, Value: value}
 	}
 |	testlist_star_expr ':' test
@@ -967,6 +990,9 @@ import_from_arg:
 	}
 |	import_as_names optional_comma
 	{
+		if $2 {
+			yylex.(*yyLex).errorAt(yylex.(*yyLex).pos, "trailing comma not allowed without surrounding parentheses")
+		}
 		$$ = $1
 	}
 
@@ -1180,10 +1206,16 @@ except_clauses:
 try_stmt:
 	TRY ':' suite except_clauses
 	{
+		if len($4) == 0 {
+			yylex.(*yyLex).errorAt(yylex.(*yyLex).yylval.pos, "expected 'except' or 'finally' block")
+		}
 		$$ = &ast.Try{StmtBase: ast.StmtBase{Pos: $<pos>$}, Body: $3, Handlers: $4}
 	}
 |	TRY ':' suite except_clauses ELSE ':' suite
 	{
+		if len($4) == 0 {
+			yylex.(*yyLex).errorAt($<pos>5, "expected 'except' or 'finally' block")
+		}
 		$$ = &ast.Try{StmtBase: ast.StmtBase{Pos: $<pos>$}, Body: $3, Handlers: $4, Orelse: $7}
 	}
 |	TRY ':' suite except_clauses FINALLY ':' suite
@@ -1603,8 +1635,11 @@ atom:
 		checkElement(yylex, $2)
 		$$ = &ast.GeneratorExp{ExprBase: ast.ExprBase{Pos: $<pos>$}, Elt: $2, Generators: $3}
 	}
-|	'(' namedexpr_or_star_exprs optional_comma ')' 
+|	'(' namedexpr_or_star_exprs optional_comma ')'
 	{
+		if star, ok := $2[0].(*ast.Starred); ok && len($2) == 1 && !$3 {
+			yylex.(*yyLex).errorAt(posOf(star), "cannot use starred expression here")
+		}
 		$$ = tupleOrExpr($<pos>$, $2, $3)
 	}
 |	'[' ']'
@@ -1889,6 +1924,7 @@ arguments:
 arglist:
 	arguments optional_comma
 	{
+		checkGenerators(yylex, $1, $2)
 		$$ = starArguments($1)
 	}
 
@@ -1927,7 +1963,7 @@ argument:
 		if name, ok := test.(*ast.Name); ok {
 			$$.Keywords = []*ast.Keyword{&ast.Keyword{Pos: name.Pos, Arg: name.Id, Value: $3}}
 		} else {
-			yylex.(*yyLex).SyntaxError("keyword can't be an expression")
+			keywordError(yylex, test)
 		}
 	}
 

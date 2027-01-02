@@ -11,10 +11,15 @@ var SetType = NewTypeX("set", "set() -> new empty set object\nset(iterable) -> n
 // Set is a set. It keeps the order in which items are added.
 type Set struct {
 	dict *Dict // the items are the keys
+
+	object *subclassed // of a class of a script, or nil
 }
 
 // Type of this Set object
 func (o *Set) Type() *Type {
+	if o.object != nil {
+		return o.object.class
+	}
 	return SetType
 }
 

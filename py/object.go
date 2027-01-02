@@ -33,6 +33,22 @@ func ObjectIsTrue(o Object) (cmp bool, err error) {
 		return false, nil
 	}
 
+	if isSubclassed(o) {
+		for _, name := range []string{"__bool__", "__len__"} {
+			fn, native := dispatch(o, name)
+			if fn != nil {
+				res, _, err := callSpecial(fn, Tuple{o}, nil)
+				if err != nil {
+					return false, err
+				}
+				return ObjectIsTrue(res)
+			}
+			if name == "__len__" && native != o {
+				return ObjectIsTrue(native)
+			}
+		}
+	}
+
 	var res Object
 	switch t := o.(type) {
 	case I__bool__:
@@ -67,7 +83,7 @@ func ObjectIsTrue(o Object) (cmp bool, err error) {
 
 // Return whether the object is a sequence
 func ObjectIsSequence(o Object) bool {
-	switch t := o.(type) {
+	switch t := Native(o).(type) {
 	case I__getitem__:
 		return true
 	case *Type:

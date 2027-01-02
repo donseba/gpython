@@ -285,7 +285,16 @@ func (s *formatSpec) formatFloat(v Object, f float64) (Object, error) {
 
 // Format returns the value as text, like the function format() of Python.
 func Format(v Object, spec string) (Object, error) {
-	if res, ok, err := TypeCall1(v, "__format__", String(spec)); ok {
+	if isSubclassed(v) {
+		fn, native := dispatch(v, "__format__")
+		if fn != nil {
+			return call1(fn, v, String(spec))
+		}
+		if spec == "" {
+			return Str(v)
+		}
+		v = native
+	} else if res, ok, err := TypeCall1(v, "__format__", String(spec)); ok {
 		return res, err
 	}
 	if spec == "" {
@@ -549,6 +558,9 @@ func (f *formatter) lookup(name string) (Object, error) {
 // formatPercent implements text % values
 func formatPercent(text string, values Object) (Object, error) {
 	args, isTuple := values.(Tuple)
+	if items, ok := TupleItems(values); ok {
+		args, isTuple = items, true
+	}
 	if !isTuple {
 		args = Tuple{values}
 	}
@@ -698,6 +710,10 @@ func (s *formatSpec) percent(kind byte, value Object, zero bool) (Object, error)
 			text = string(String(text).slice(0, s.precision, length))
 		}
 		return s.pad("", text, '>'), nil
+	}
+	value = Native(value)
+	switch kind {
+	case 's', 'r', 'a':
 	case 'c':
 		if text, ok := value.(String); ok {
 			if text.len() != 1 {
@@ -741,7 +757,7 @@ func (s *formatSpec) percent(kind byte, value Object, zero bool) (Object, error)
 			i.SetInt64(1)
 		}
 	default:
-		return nil, ExceptionNewf(TypeError, "%%%c format: a number is required, not %s", kind, value.Type().Name)
+		return nil, ExceptionNewf(TypeError, "%%%c format: a real number is required, not %s", kind, value.Type().Name)
 	}
 	if s.precision > 0 {
 		// The precision is the least number of digits

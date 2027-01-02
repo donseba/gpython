@@ -118,6 +118,7 @@ func (e *encoder) value(v py.Object) error {
 	if err := e.count(0); err != nil {
 		return err
 	}
+	v = py.Native(v)
 	switch x := v.(type) {
 	case py.NoneType:
 		e.out.WriteString("null")
@@ -335,14 +336,14 @@ func (e *encoder) dict(d py.Mapping) error {
 	first := true
 	for _, key := range keys {
 		var name string
-		switch x := key.(type) {
+		switch x := py.Native(key).(type) {
 		case py.String:
 			name = string(x)
 		case py.NoneType:
 			name = "null"
 		case py.Bool, py.Int, *py.BigInt, py.Float:
 			var err error
-			if name, err = e.number(key); err != nil {
+			if name, err = e.number(x); err != nil {
 				return err
 			}
 		default:
@@ -404,7 +405,7 @@ func decode(self py.Object, args py.Tuple) (py.Object, error) {
 	if len(args) != 9 {
 		return nil, py.ExceptionNewf(py.TypeError, "_decode() takes 9 arguments")
 	}
-	text, ok := args[0].(py.String)
+	text, ok := py.Native(args[0]).(py.String)
 	if !ok {
 		return nil, py.ExceptionNewf(py.TypeError, "first argument must be a string, not %s", args[0].Type().Name)
 	}

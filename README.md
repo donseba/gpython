@@ -19,15 +19,8 @@ gpython includes:
   * interactive mode (REPL) ([try online!](https://gpython.org))
 
 
-gpython does not include many python modules as many of the core
-modules are written in C not python.  The converted modules are:
-
-  * builtins
-  * marshal
-  * math
-  * random
-  * time
-  * sys
+gpython does not include all python modules, as many of the core
+modules are written in C not python. See [Modules](#modules) for those it has.
 
 ## Install
 
@@ -117,6 +110,8 @@ These work without access to files, so they can be used in `Modules`:
   * `collections`: `namedtuple`, `deque`, `Counter`, `defaultdict`, `OrderedDict` and `ChainMap`
   * `itertools`
   * `functools`, such as `lru_cache`, `partial`, `reduce` and `wraps`
+  * `dataclasses`, `enum`, `abc`, `collections.abc`, `types` and `typing`
+  * `copy`, `operator`, `heapq`, `bisect` and `statistics`
   * `string`, `array` and `binascii`
 
 There is also `sys`, `os`, `time`, `glob`, `tempfile` and `marshal`.
@@ -124,23 +119,23 @@ There is also `sys`, `os`, `time`, `glob`, `tempfile` and `marshal`.
 ## Differences with CPython
 
 Added since Python 3.4: f-strings, `[*a, *b]`, `{**a}`, `f(*a, *b)`, `1_000`, `:=`,
-annotations of variables, `|` for dicts, dicts that keep their order, and the newer
-methods of `str`, `int`, `dict`, `set` and `math`.
+annotations of variables, `|` for dicts, dicts that keep their order, types such as
+`list[int]` and `int | None`, `__init_subclass__`, `__set_name__`, `__class_getitem__`,
+and the newer methods of `str`, `int`, `dict`, `set` and `math`. Classes can extend
+`list`, `dict`, `str`, `int` and most other types, and have a metaclass. The messages of
+errors, also of most syntax errors, are those of CPython 3.12.
 Not supported:
 
-  * `match`, `async`, `@` as an operator, `def f(a, /)`, metaclasses and `__slots__`
-  * classes that extend a built-in type other than an exception, such as `class A(list)`
-  * `__annotations__`: the annotations of variables are not evaluated
-  * `list[int]` and `int | str` as types, also not in the annotations of a function
+  * `match`, `async`, `@` as an operator, `def f(a, /)`, `with (...)` over more lines,
+    `except*`, `def f[T](x)` and `__slots__`
+  * the order of keyword arguments and of the attributes of an object: `dict(b=1, a=2)`,
+    `**kwargs` and `vars(x)` are sorted by name
   * an instance with its own `__hash__` as the same key as a `str` or a number
   * generators that are not finished are not closed by themselves, so their `finally`
     only runs after `close()`
   * reading an int of more than 262144 digits, `int()` gives a `ValueError`
   * patterns of `bytes` in `re`, `\N{...}`, and flags that print as `re.IGNORECASE`: they
     are numbers here
-  * a `namedtuple` is an instance of a class, not a real tuple. It works as one, also for
-    `isinstance`, as a key and in `%`
-  * classes that extend `deque`, `Counter`, `defaultdict` or `OrderedDict`
   * `UserDict`, `UserList`, `singledispatchmethod` and `RegexFlag`
   * the same random numbers as CPython after `random.seed()`
 

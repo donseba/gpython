@@ -59,13 +59,15 @@ func StringEscape(a String, ascii bool) string {
 			default:
 				fmt.Fprintf(&out, `\x%02x`, c)
 			}
+		case ascii && c < 0x80:
+			out.WriteRune(c)
 		case !ascii && c < 0x7F:
 			if c == '\\' || (quote == '\'' && c == '\'') || (quote == '"' && c == '"') {
 				out.WriteRune('\\')
 			}
 			out.WriteRune(c)
 		case c < 0x100:
-			if ascii || strconv.IsPrint(c) {
+			if !ascii && strconv.IsPrint(c) {
 				out.WriteRune(c)
 			} else {
 				fmt.Fprintf(&out, "\\x%02x", c)
@@ -121,31 +123,53 @@ func fieldsN(s string, n int) []string {
 	return out
 }
 
+// hasAffix is for startswith and endswith.
+func (s String) hasAffix(name string, args Tuple) (Object, error) {
+	var affix Object
+	start, end := Object(None), Object(None)
+	if err := UnpackTuple(args, nil, name, 1, 3, &affix, &start, &end); err != nil {
+		return nil, err
+	}
+	affixes, many := affix.(Tuple)
+	if !many {
+		if _, ok := affix.(String); !ok {
+			return nil, ExceptionNewf(TypeError, "%s first arg must be str or a tuple of str, not %s", name, affix.Type().Name)
+		}
+		affixes = Tuple{affix}
+	}
+	text := s
+	if start != None || end != None {
+		from, err := Index(start)
+		if start == None {
+			from, err = 0, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if int(from) > s.len() {
+			return False, nil // not even "" is there
+		}
+		part, err := s.M__getitem__(&Slice{Start: start, Stop: end, Step: None})
+		if err != nil {
+			return nil, err
+		}
+		text = part.(String)
+	}
+	for _, affix := range affixes {
+		a, ok := Native(affix).(String)
+		if !ok {
+			return nil, ExceptionNewf(TypeError, "tuple for %s must only contain str, not %s", name, affix.Type().Name)
+		}
+		if name == "startswith" && strings.HasPrefix(string(text), string(a)) || name == "endswith" && strings.HasSuffix(string(text), string(a)) {
+			return True, nil
+		}
+	}
+	return False, nil
+}
+
 func init() {
 	StringType.Dict["endswith"] = MustNewMethod("endswith", func(self Object, args Tuple) (Object, error) {
-		selfStr := string(self.(String))
-		suffix := []string{}
-		if len(args) > 0 {
-			if s, ok := args[0].(String); ok {
-				suffix = append(suffix, string(s))
-			} else if s, ok := args[0].(Tuple); ok {
-				for _, t := range s {
-					if v, ok := t.(String); ok {
-						suffix = append(suffix, string(v))
-					}
-				}
-			} else {
-				return nil, ExceptionNewf(TypeError, "endswith first arg must be str, unicode, or tuple, not %s", args[0].Type())
-			}
-		} else {
-			return nil, ExceptionNewf(TypeError, "endswith() takes at least 1 argument (0 given)")
-		}
-		for _, s := range suffix {
-			if strings.HasSuffix(selfStr, s) {
-				return Bool(true), nil
-			}
-		}
-		return Bool(false), nil
+		return self.(String).hasAffix("endswith", args)
 	}, 0, "endswith(suffix[, start[, end]]) -> bool")
 
 	StringType.Dict["count"] = MustNewMethod("count", func(self Object, args Tuple) (Object, error) {
@@ -182,35 +206,7 @@ replaced.`)
 	}, 0, "split(sub) -> split string with sub.")
 
 	StringType.Dict["startswith"] = MustNewMethod("startswith", func(self Object, args Tuple) (Object, error) {
-		selfStr := string(self.(String))
-		prefix := []string{}
-		if len(args) > 0 {
-			if s, ok := args[0].(String); ok {
-				prefix = append(prefix, string(s))
-			} else if s, ok := args[0].(Tuple); ok {
-				for _, t := range s {
-					if v, ok := t.(String); ok {
-						prefix = append(prefix, string(v))
-					}
-				}
-			} else {
-				return nil, ExceptionNewf(TypeError, "startswith first arg must be str, unicode, or tuple, not %s", args[0].Type())
-			}
-		} else {
-			return nil, ExceptionNewf(TypeError, "startswith() takes at least 1 argument (0 given)")
-		}
-		if len(args) > 1 {
-			if s, ok := args[1].(Int); ok {
-				selfStr = selfStr[s:]
-			}
-		}
-
-		for _, s := range prefix {
-			if strings.HasPrefix(selfStr, s) {
-				return Bool(true), nil
-			}
-		}
-		return Bool(false), nil
+		return self.(String).hasAffix("startswith", args)
 	}, 0, "startswith(prefix[, start[, end]]) -> bool")
 
 	StringType.Dict["strip"] = MustNewMethod("strip", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
@@ -599,7 +595,7 @@ func (s String) M__getitem__(key Object) (Object, error) {
 		}
 		return String(newString), nil
 	}
-	i, err := IndexIntCheck(key, length)
+	i, err := itemIndex(key, length, "string")
 	if err != nil {
 		return nil, err
 	}
@@ -823,11 +819,14 @@ func (s String) Join(args Tuple) (Object, error) {
 	var parts []string
 	iterable, err := Iter(args[0])
 	if err != nil {
+		if classOf(args[0]) == nil {
+			err = ExceptionNewf(TypeError, "can only join an iterable")
+		}
 		return nil, err
 	}
 	item, err := Next(iterable)
 	for err == nil {
-		str, ok := item.(String)
+		str, ok := Native(item).(String)
 		if !ok {
 			return nil, ExceptionNewf(TypeError, "sequence item %d: expected str instance, %s found", len(parts), item.Type().Name)
 		}

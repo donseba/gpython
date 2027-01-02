@@ -34,6 +34,7 @@ type Code struct {
 	Cell2arg    []byte // Maps cell vars which are arguments.
 	Filename    string // unicode (where it was loaded from)
 	Name        string // unicode (name, for reference)
+	Qualname    string // the name with the classes and functions it is in, or empty
 	Firstlineno int32  // first source line number
 	Lnotab      string // string (encoding addr<->lineno mapping) See Objects/lnotab_notes.txt for details.
 
@@ -41,6 +42,43 @@ type Code struct {
 }
 
 var CodeType = NewType("code", "code(argcount, kwonlyargcount, nlocals, stacksize, flags, codestring,\n      constants, names, varnames, filename, name, firstlineno,\n      lnotab[, freevars[, cellvars]])\n\nCreate a code object.  Not for the faint of heart.")
+
+func init() {
+	for name, get := range map[string]func(o *Code) Object{
+		"co_argcount":       func(o *Code) Object { return Int(o.Argcount) },
+		"co_kwonlyargcount": func(o *Code) Object { return Int(o.Kwonlyargcount) },
+		"co_nlocals":        func(o *Code) Object { return Int(o.Nlocals) },
+		"co_flags":          func(o *Code) Object { return Int(o.Flags) },
+		"co_firstlineno":    func(o *Code) Object { return Int(o.Firstlineno) },
+		"co_filename":       func(o *Code) Object { return String(o.Filename) },
+		"co_name":           func(o *Code) Object { return String(o.Name) },
+		"co_qualname":       func(o *Code) Object { return String(o.FullName()) },
+		"co_varnames":       func(o *Code) Object { return stringTuple(o.Varnames) },
+		"co_names":          func(o *Code) Object { return stringTuple(o.Names) },
+		"co_freevars":       func(o *Code) Object { return stringTuple(o.Freevars) },
+		"co_cellvars":       func(o *Code) Object { return stringTuple(o.Cellvars) },
+	} {
+		CodeType.Dict[name] = &Property{
+			Fget: func(self Object) (Object, error) { return get(self.(*Code)), nil },
+		}
+	}
+}
+
+func stringTuple(names []string) Tuple {
+	out := make(Tuple, len(names))
+	for i, name := range names {
+		out[i] = String(name)
+	}
+	return out
+}
+
+// FullName returns the name for an error, such as Class.method.
+func (o *Code) FullName() string {
+	if o.Qualname != "" {
+		return o.Qualname
+	}
+	return o.Name
+}
 
 // Type of this object
 func (o *Code) Type() *Type {

@@ -10,6 +10,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
 )
 
 // A python Exception object
@@ -50,6 +53,7 @@ var (
 	BufferError               = ExceptionType.NewType("BufferError", "Buffer error.", nil, nil)
 	EOFError                  = ExceptionType.NewType("EOFError", "Read beyond end of file.", nil, nil)
 	ImportError               = ExceptionType.NewType("ImportError", "Import can't find module, or can't find name in module.", nil, nil)
+	ModuleNotFoundError       = ImportError.NewType("ModuleNotFoundError", "Module not found.", nil, nil)
 	LookupError               = ExceptionType.NewType("LookupError", "Base class for lookup errors.", nil, nil)
 	IndexError                = LookupError.NewType("IndexError", "Sequence index out of range.", nil, nil)
 	KeyError                  = LookupError.NewType("KeyError", "Mapping key not found.", nil, nil)
@@ -116,29 +120,18 @@ func (e *Exception) Type() *Type {
 
 // Go error interface
 func (e *Exception) Error() string {
-	// FIXME is this really how exceptions get their message stored?
-	// should it be in the dict??
-	message := e.Base.Name
-	if args, ok := e.Args.(Tuple); ok {
-		for i, arg := range args {
-			if i == 0 {
-				message += ": "
-			} else {
-				message += ", "
-			}
-			repr, err := ReprAsString(arg)
-			if err == nil {
-				message += repr
-			} else {
-				message += "?"
-			}
-		}
+	name := e.Base.Name
+	if e.isSyntaxError() {
+		return e.place() + name + ": " + e.message()
 	}
-	// FIXME Print out special stuff for things which look like SyntaxErrors
-	if e.Dict["lineno"] != nil {
-		message = fmt.Sprintf("\n  File \"%v\", line %v, offset %v\n    %s\n\n", e.Dict["filename"], e.Dict["lineno"], e.Dict["offset"], e.Dict["line"]) + message
+	text, err := StrAsString(e)
+	switch {
+	case err != nil:
+		return name + ": <exception str() failed>"
+	case text == "":
+		return name
 	}
-	return message
+	return name + ": " + text
 }
 
 // Go error interface
@@ -346,15 +339,64 @@ func init() {
 }
 
 // First calls MakeException then adds the extra details in to make it a SyntaxError
+//
+// The offset is the number of bytes before the error in the line. In the exception it is the
+// number of the character, from 1.
 func MakeSyntaxError(r interface{}, filename string, lineno int, offset int, line string) *Exception {
 	// FIXME add more stuff to make it a SyntaxError!
 	// see Python/errors.c PyErr_SyntaxLocationObject
 	e := MakeException(r)
 	e.Dict["filename"] = String(filename)
 	e.Dict["lineno"] = Int(lineno)
-	e.Dict["offset"] = Int(offset)
+	e.Dict["offset"] = Int(columnOf(line, offset) + 1)
 	e.Dict["line"] = String(line)
+	e.Dict["text"] = String(line)
+	e.Dict["msg"] = String(e.message())
 	return e
+}
+
+// columnOf returns the number of characters before a position in bytes.
+func columnOf(line string, offset int) int {
+	if offset < 0 || offset > len(line) {
+		return offset
+	}
+	return utf8.RuneCountInString(line[:offset])
+}
+
+// isSyntaxError returns whether MakeSyntaxError made the exception.
+func (e *Exception) isSyntaxError() bool {
+	return e.Dict["lineno"] != nil && e.Dict["line"] != nil
+}
+
+// message returns the first argument.
+func (e *Exception) message() string {
+	args, ok := e.Args.(Tuple)
+	if !ok || len(args) == 0 {
+		return ""
+	}
+	text, err := StrAsString(args[0])
+	if err != nil {
+		return "?"
+	}
+	return text
+}
+
+// place shows the line with the error in it, as the first lines of the text.
+func (e *Exception) place() string {
+	out := fmt.Sprintf("  File \"%v\", line %v\n", e.Dict["filename"], e.Dict["lineno"])
+	line, _ := e.Dict["line"].(String)
+	text := strings.TrimRight(string(line), " \t\r\n")
+	short := strings.TrimLeft(text, " \t\f")
+	if short == "" {
+		return out
+	}
+	out += "    " + short + "\n"
+	offset, _ := e.Dict["offset"].(Int)
+	column := int(offset) - 1 - utf8.RuneCountInString(text[:len(text)-len(short)])
+	if column < 0 || column > utf8.RuneCountInString(short) {
+		return out
+	}
+	return out + strings.Repeat(" ", 4+column) + "^\n"
 }
 
 /*
@@ -493,6 +535,28 @@ func (e *Exception) M__str__() (Object, error) {
 	args, ok := e.Args.(Tuple)
 	if !ok || len(args) == 0 {
 		return String(""), nil
+	}
+	if e.isSyntaxError() {
+		return String(fmt.Sprintf("%s (%v, line %v)", e.message(), filepath.Base(fmt.Sprint(e.Dict["filename"])), e.Dict["lineno"])), nil
+	}
+	if e.Base.IsSubtype(OSError) && len(args) == 2 {
+		number, err := StrAsString(args[0])
+		if err != nil {
+			return nil, err
+		}
+		text, err := StrAsString(args[1])
+		if err != nil {
+			return nil, err
+		}
+		text = "[Errno " + number + "] " + text
+		if filename, ok := e.Dict["filename"]; ok && filename != None {
+			name, err := ReprAsString(filename)
+			if err != nil {
+				return nil, err
+			}
+			text += ": " + name
+		}
+		return String(text), nil
 	}
 	if len(args) > 1 {
 		return args.M__repr__()
