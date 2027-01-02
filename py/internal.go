@@ -368,7 +368,10 @@ func getAttr(self Object, key string) (res Object, err error) {
 		switch x := self.(type) {
 		case *Type:
 			if x.IsInstance() {
-				return x.Dict, nil
+				if x.ObjectType.noDict {
+					return nil, noAttribute(self, key)
+				}
+				return attributesOf(x.Dict, &x.attrs, x.ObjectType), nil
 			}
 			attributes := NewDict() // changing it does not change the class
 			for _, name := range x.names() {
@@ -378,12 +381,15 @@ func getAttr(self Object, key string) (res Object, err error) {
 			}
 			return attributes, nil
 		case *Exception:
-			return x.GetDict(), nil
+			return attributesOf(x.GetDict(), &x.attrs, nil), nil
 		case *Module:
 			return x.Globals, nil
 		}
 		if object != nil {
-			return object.dict, nil
+			if object.class.noDict {
+				return nil, noAttribute(self, key)
+			}
+			return attributesOf(object.dict, &object.attrs, object.class), nil
 		}
 	}
 
@@ -527,10 +533,46 @@ func setAttr(self Object, key string, value Object) (Object, error) {
 		return I.M__setattr__(key, value)
 	}
 
+	if class := classOf(self); class != nil && class.noDict {
+		if setter != nil {
+			return nil, ExceptionNewf(AttributeError, "'%s' object attribute '%s' is read-only", class.Name, key)
+		}
+		return nil, noAttribute(self, key)
+	}
+	if key == "__dict__" {
+		switch x := self.(type) {
+		case *Type:
+			if x.IsInstance() {
+				dict, err := x.attrs.share(value)
+				if err == nil {
+					x.Dict = dict
+				}
+				return None, err
+			}
+		case *Exception:
+			dict, err := x.attrs.share(value)
+			if err == nil {
+				x.Dict = dict
+			}
+			return None, err
+		}
+		if object := subclassedOf(self); object != nil {
+			dict, err := object.attrs.share(value)
+			if err == nil {
+				object.dict = dict
+			}
+			return None, err
+		}
+	}
+
 	// Otherwise set the attribute in the instance dictionary if
 	// possible
 	if object := subclassedOf(self); object != nil {
+		n := len(object.dict)
 		object.dict[key] = value
+		if len(object.dict) != n {
+			object.attrs.add(key, object.class)
+		}
 		return None, nil
 	}
 	if I, ok := self.(IGetDict); ok {
@@ -539,7 +581,11 @@ func setAttr(self Object, key string, value Object) (Object, error) {
 			return nil, ExceptionNewf(SystemError, "nil Dict in %s", self.Type().Name)
 		}
 		before := dict[key]
+		n := len(dict)
 		dict[key] = value
+		if attrs := attrsOf(self); attrs != nil && len(dict) != n {
+			attrs.add(key, classOf(self))
+		}
 		classChanged(self, key, before, value)
 		if class, ok := self.(*Type); ok && key == "__abstractmethods__" && !class.IsInstance() {
 			abstract, err := ObjectIsTrue(value)
@@ -615,6 +661,7 @@ func deleteAttr(self Object, key string) error {
 	if object := subclassedOf(self); object != nil {
 		if _, ok := object.dict[key]; ok {
 			delete(object.dict, key)
+			object.attrs.remove(key)
 			return nil
 		}
 	}
@@ -625,6 +672,9 @@ func deleteAttr(self Object, key string) error {
 		}
 		if before, ok := dict[key]; ok {
 			delete(dict, key)
+			if attrs := attrsOf(self); attrs != nil {
+				attrs.remove(key)
+			}
 			classChanged(self, key, before, nil)
 			return nil
 		}

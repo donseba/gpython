@@ -1,0 +1,125 @@
+([1], 5) <class 'function'> doc
+([0, 1, 2], ['x', 'y', 'z'])
+caught v
+([1, 'in except', 'fin'], 'KeyError', '2')
+None None
+None None
+ValueError gone
+None None
+None None
+None None
+(['enter1', 'enter2', '12', 'exit2', 'exit1', 'enter3', 'exit3', 'enter4', 'exit4', 'enter4', 'exit4', 'enter5', 'exit5'], '5')
+ValueError stay
+(['enter6', 'exit6'], 'ValueError', 'stay')
+2
+1
+0
+else
+1 0
+0 0
+(['n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 'n', 1, 'n', 0, 1, 2, 'n', 'n', 'n', 'n', 'n'], ([2, 1, 0], {1}, {1: None, 0: None}, [None, None], [(1, 0), (1, 1), (0, 0), (0, 1)], [0, 1, 0]))
+g done
+[0, 1, 2]
+got s
+0 1
+g done
+thrown t
+stop
+g done
+None None
+None
+stop2
+dflt 0
+g done
+g done
+async_generator [0, 2]
+(['g', 'g', 'g', 'gf', 'g', 'g', 'gf', 'g', 'gf', 'g', 'gf', 'g', 'g', 'gf'], 7)
+i1 ([], 'TypeError', "'async for' requires an object with __aiter__ method, got list")
+i2 ([], 'TypeError', "object int can't be used in 'await' expression")
+i3 ([], 'TypeError', "'int' object does not support the asynchronous context manager protocol")
+i4 ([], 'RuntimeError', 'coroutine raised StopIteration')
+i6 ([], 'RuntimeError', 'async generator raised StopAsyncIteration')
+i7 ([1], 'RuntimeError', 'cannot reuse already awaited coroutine')
+i8 ([], 'TypeError', "__await__() returned non-iterator of type 'int'")
+TypeError object int can't be used in 'await' expression
+i9 (['enterx', 'exitx'], 'TypeError', "object int can't be used in 'await' expression")
+TypeError 'coroutine' object is not an iterator
+TypeError 'coroutine' object is not iterable
+TypeError 'coroutine' object is not iterable
+TypeError can't send non-None value to a just-started coroutine
+TypeError 'coroutine' object is not iterable
+NameError name 'with3' is not defined
+TypeError 'int' object is not an async iterable
+cannot reuse already awaited coroutine
+2 None False a a <coroutine object a at
+generator raised StopIteration StopIteration()
+'int' object does not support the context manager protocol
+'await x' -> SyntaxError 'await' outside function 1 1
+
+'def f(): await x' -> SyntaxError 'await' outside async function 1 10
+
+'def f():\n async for x in y: pass' -> SyntaxError 'async for' outside async function 2 2
+
+'async with x: pass' -> SyntaxError 'async with' outside async function 1 1
+
+'def f(): return [x async for x in y]' -> SyntaxError asynchronous comprehension outside of an asynchronous function 1 17
+
+'def f(): return [await x for x in y]' -> SyntaxError asynchronous comprehension outside of an asynchronous function 1 17
+
+'def f(): return (x async for x in y)' -> 
+'async def f(): yield from x' -> SyntaxError 'yield from' inside async function 1 16
+
+'async def f():\n yield 1\n return 2' -> SyntaxError 'return' with value in async generator 3 2
+
+'async def f():\n yield 1\n return' -> 
+'async = 1' -> SyntaxError invalid syntax 1 7
+
+'await = 1' -> SyntaxError invalid syntax 1 7
+
+'async x' -> SyntaxError invalid syntax 1 7
+
+'async def f(): await' -> SyntaxError invalid syntax 1 21
+
+'async def f(): await x = 3' -> SyntaxError cannot assign to await expression here. Maybe you meant '==' instead of '='? 1 16
+
+'async def f(): await x += 1' -> SyntaxError 'await expression' is an illegal expression for augmented assignment 1 16
+
+'class A:\n await x' -> SyntaxError 'await' outside function 2 2
+
+'lambda: await x' -> SyntaxError 'await' outside async function 1 9
+
+'async def f(): return lambda: await x' -> SyntaxError 'await' outside async function 1 31
+
+'async def f(): return -await x ** 2, await x + 1, not await x' -> 
+'async def f(): await await x' -> SyntaxError invalid syntax 1 22
+
+'async def f(): await -x' -> SyntaxError invalid syntax 1 22
+
+'async def f()\n pass' -> SyntaxError expected ':' 1 14
+
+'async def f():\npass' -> SyntaxError expected an indented block after function definition on line 1 2 1
+
+'async for x in y:\n pass' -> SyntaxError 'async for' outside async function 1 1
+
+'async def f():\n async for x in y\n  pass' -> SyntaxError expected ':' 2 18
+
+'async if x: pass' -> SyntaxError invalid syntax 1 7
+
+'async def f(): return [[x async for x in y] for z in w]' -> 
+'x = [x async for x in y]' -> SyntaxError asynchronous comprehension outside of an asynchronous function 1 5
+
+'async def f(x=await y): pass' -> SyntaxError 'await' outside function 1 15
+
+'async def f(): del await x' -> SyntaxError cannot delete await expression 1 20
+
+'async\ndef f(): pass' -> SyntaxError invalid syntax 1 6
+
+(['old'], 3)
+([4], 'k') ([], 1) ([], 4) ([], '<__')
+files
+exit
+exit
+exit
+exit
+x
+exit

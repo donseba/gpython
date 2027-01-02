@@ -20,6 +20,7 @@ import (
 type subclassed struct {
 	class *Type
 	dict  StringDict // the attributes
+	attrs attrOrder
 }
 
 // natives are the types of Go that a script can use as a base class, with a value of
@@ -45,7 +46,7 @@ func init() {
 	}
 	for t, sample := range natives {
 		t.Flags |= TPFLAGS_BASETYPE
-		t.Dict["__new__"] = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+		t.Dict["__new__"] = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, keywords Keywords) (Object, error) {
 			if len(args) == 0 {
 				return nil, ExceptionNewf(TypeError, "%s.__new__(): not enough arguments", t.Name)
 			}
@@ -56,11 +57,11 @@ func init() {
 			if !class.IsSubtype(t) {
 				return nil, ExceptionNewf(TypeError, "%s.__new__(%s): %s is not a subtype of %s", t.Name, class.Name, class.Name, t.Name)
 			}
-			return class.New(class, args[1:], kwargs)
+			return class.newInstance(class, args[1:], keywords)
 		}, 0, "__new__(class, ...) -> a new instance of class")}
 		if isContainer(sample) {
-			t.Dict["__init__"] = MustNewMethod("__init__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
-				return None, fillContainer(self, t, args, kwargs)
+			t.Dict["__init__"] = MustNewMethod("__init__", func(self Object, args Tuple, keywords Keywords) (Object, error) {
+				return None, fillContainer(self, t, args, keywords)
 			}, 0, "__init__(...) -> set the values")
 		}
 	}
@@ -215,8 +216,8 @@ func newSubclassed(class *Type, args Tuple, kwargs StringDict) (Object, error) {
 }
 
 // fillContainer is the __init__ of a list, dict, set or deque.
-func fillContainer(self Object, t *Type, args Tuple, kwargs StringDict) error {
-	value, err := t.New(t, args, kwargs)
+func fillContainer(self Object, t *Type, args Tuple, keywords Keywords) error {
+	value, err := t.newInstance(t, args, keywords)
 	if err != nil {
 		return err
 	}
@@ -410,7 +411,7 @@ func nativeMethod(class *Type, name string) Object {
 		if !t.hasNative(name) {
 			continue
 		}
-		return MustNewMethod(name, func(_ Object, args Tuple, kwargs StringDict) (Object, error) {
+		return MustNewMethod(name, func(_ Object, args Tuple, keywords Keywords) (Object, error) {
 			if len(args) == 0 || !args[0].Type().IsSubtype(t) {
 				return nil, ExceptionNewf(TypeError, "descriptor '%s' requires a '%s' object", name, t.Name)
 			}
@@ -418,7 +419,7 @@ func nativeMethod(class *Type, name string) Object {
 			if err != nil {
 				return nil, err
 			}
-			return Call(method, args[1:], kwargs)
+			return CallKeywords(method, args[1:], keywords)
 		}, 0, "")
 	}
 	return nil

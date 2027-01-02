@@ -793,6 +793,9 @@ func (l *Limits) Generator() error { return l.Alloc(generatorSize) }
 // Entry counts the memory of an item that is added to a dict or set.
 func (l *Limits) Entry() error { return l.Alloc(entrySize) }
 
+// Entries counts the memory of a number of items in a new dict or set.
+func (l *Limits) Entries(count int) error { return l.Alloc(int64(count) * entrySize) }
+
 // Unwatch is for an iterator that is used by a loop in the script, which is
 // checked by itself.
 func (l *Limits) Unwatch(v Object) {

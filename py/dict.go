@@ -144,7 +144,7 @@ func init() {
 		return out, updateMapping(out, d)
 	})
 	StringDictType.Dict["fromkeys"] = dictFromKeys
-	StringDictType.Dict["update"] = MustNewMethod("update", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+	StringDictType.Dict["update"] = MustNewMethod("update", func(self Object, args Tuple, keywords Keywords) (Object, error) {
 		d, ok := self.(Mapping)
 		if !ok {
 			return nil, ExceptionNewf(TypeError, "descriptor 'update' requires a 'dict' object")
@@ -157,7 +157,10 @@ func init() {
 				return nil, err
 			}
 		}
-		return None, updateMapping(d, kwargs)
+		if keywords.Len() == 0 {
+			return None, nil
+		}
+		return None, updateMapping(d, keywords.Dict())
 	}, 0, "update([other], **kwargs) -> add the items of other, a dict or (key, value) pairs")
 }
 
@@ -290,6 +293,8 @@ type Dict struct {
 	limits  *Limits // or nil, for a dict that makes values itself
 
 	object *subclassed // of a class of a script, or nil
+
+	attributes *Attributes // of the objects that got this dict as their __dict__
 }
 
 type dictEntry struct {
@@ -530,6 +535,8 @@ func DictCheckExact(obj Object) (StringDict, error) {
 	switch d := obj.(type) {
 	case StringDict:
 		return d, nil
+	case *Attributes:
+		return d.StringDict, nil
 	case *Dict:
 		out := NewStringDictSized(d.Len())
 		return out, updateMapping(out, d)

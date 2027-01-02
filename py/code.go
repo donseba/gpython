@@ -19,17 +19,18 @@ import (
 // Cellvars are names of local variables referenced by functions with
 // a closure.
 type Code struct {
-	Argcount       int32    // #arguments, except *args
-	Kwonlyargcount int32    // #keyword only arguments
-	Nlocals        int32    // #local variables
-	Stacksize      int32    // #entries needed for evaluation stack
-	Flags          int32    // CO_..., see below
-	Code           string   // instruction opcodes
-	Consts         Tuple    // list (constants used)
-	Names          []string // list of strings (names used)
-	Varnames       []string // tuple of strings (local variable names)
-	Freevars       []string // tuple of strings (free variable names)
-	Cellvars       []string // tuple of strings (cell variable names)
+	Argcount        int32    // #arguments, except *args
+	Posonlyargcount int32    // #arguments before the / in def f(a, /, b), which are in Argcount too
+	Kwonlyargcount  int32    // #keyword only arguments
+	Nlocals         int32    // #local variables
+	Stacksize       int32    // #entries needed for evaluation stack
+	Flags           int32    // CO_..., see below
+	Code            string   // instruction opcodes
+	Consts          Tuple    // list (constants used)
+	Names           []string // list of strings (names used)
+	Varnames        []string // tuple of strings (local variable names)
+	Freevars        []string // tuple of strings (free variable names)
+	Cellvars        []string // tuple of strings (cell variable names)
 	// The rest doesn't count for hash or comparisons
 	Cell2arg    []byte // Maps cell vars which are arguments.
 	Filename    string // unicode (where it was loaded from)
@@ -45,18 +46,19 @@ var CodeType = NewType("code", "code(argcount, kwonlyargcount, nlocals, stacksiz
 
 func init() {
 	for name, get := range map[string]func(o *Code) Object{
-		"co_argcount":       func(o *Code) Object { return Int(o.Argcount) },
-		"co_kwonlyargcount": func(o *Code) Object { return Int(o.Kwonlyargcount) },
-		"co_nlocals":        func(o *Code) Object { return Int(o.Nlocals) },
-		"co_flags":          func(o *Code) Object { return Int(o.Flags) },
-		"co_firstlineno":    func(o *Code) Object { return Int(o.Firstlineno) },
-		"co_filename":       func(o *Code) Object { return String(o.Filename) },
-		"co_name":           func(o *Code) Object { return String(o.Name) },
-		"co_qualname":       func(o *Code) Object { return String(o.FullName()) },
-		"co_varnames":       func(o *Code) Object { return stringTuple(o.Varnames) },
-		"co_names":          func(o *Code) Object { return stringTuple(o.Names) },
-		"co_freevars":       func(o *Code) Object { return stringTuple(o.Freevars) },
-		"co_cellvars":       func(o *Code) Object { return stringTuple(o.Cellvars) },
+		"co_argcount":        func(o *Code) Object { return Int(o.Argcount) },
+		"co_posonlyargcount": func(o *Code) Object { return Int(o.Posonlyargcount) },
+		"co_kwonlyargcount":  func(o *Code) Object { return Int(o.Kwonlyargcount) },
+		"co_nlocals":         func(o *Code) Object { return Int(o.Nlocals) },
+		"co_flags":           func(o *Code) Object { return Int(o.Flags) },
+		"co_firstlineno":     func(o *Code) Object { return Int(o.Firstlineno) },
+		"co_filename":        func(o *Code) Object { return String(o.Filename) },
+		"co_name":            func(o *Code) Object { return String(o.Name) },
+		"co_qualname":        func(o *Code) Object { return String(o.FullName()) },
+		"co_varnames":        func(o *Code) Object { return stringTuple(o.Varnames) },
+		"co_names":           func(o *Code) Object { return stringTuple(o.Names) },
+		"co_freevars":        func(o *Code) Object { return stringTuple(o.Freevars) },
+		"co_cellvars":        func(o *Code) Object { return stringTuple(o.Cellvars) },
 	} {
 		CodeType.Dict[name] = &Property{
 			Fget: func(self Object) (Object, error) { return get(self.(*Code)), nil },
@@ -103,6 +105,9 @@ const (
 	// work to be done when the call frame it setup.
 
 	CO_NOFREE                  = 0x0040
+	CO_COROUTINE               = 0x0080 // async def
+	CO_ITERABLE_COROUTINE      = 0x0100 // a generator that can be awaited
+	CO_ASYNC_GENERATOR         = 0x0200 // async def with yield
 	CO_GENERATOR_ALLOWED       = 0x1000
 	CO_FUTURE_DIVISION         = 0x2000
 	CO_FUTURE_ABSOLUTE_IMPORT  = 0x4000 // do absolute imports by default

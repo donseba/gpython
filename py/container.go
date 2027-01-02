@@ -67,6 +67,11 @@ func (w *reprWriter) write(v Object) error {
 			return nil
 		}
 		return w.items(reflect.ValueOf(x).Pointer(), "frozenset({", "})", "frozenset({...})", x.dict.Keys())
+	case *Exception:
+		if method := x.Base.Lookup("__repr__"); method == nil {
+			args, _ := x.Args.(Tuple)
+			return w.items(reflect.ValueOf(x).Pointer(), x.Base.Name+"(", ")", x.Base.Name+"(...)", args)
+		}
 	case *Deque:
 		end := "])"
 		if x.maxLen >= 0 {
@@ -251,10 +256,16 @@ func (c *comparison) eq(a, b Object) (bool, error) {
 		}
 	case *Deque:
 		if y, ok := b.(*Deque); ok {
+			if x == y {
+				return true, nil
+			}
 			return c.items(x.Items(), y.Items())
 		}
 	case Mapping:
 		if y, ok := b.(Mapping); ok {
+			if isSame(a, b) {
+				return true, nil
+			}
 			equal, err := c.mapping(x, y)
 			if err != nil || !equal {
 				return false, err

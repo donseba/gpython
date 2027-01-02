@@ -108,6 +108,11 @@ type Type struct {
 	value  Object   // of an instance of a class that is based on a str, int etc., see Native
 	order  []string // the names in the body of a class, as Dict has no order
 
+	attrs         attrOrder // of an instance
+	instanceNames []string  // of a class: the attributes that its instances get
+	hasSlots      bool      // of a class: whether its __slots__ has names
+	noDict        bool      // of a class: whether its instances have only __slots__
+
 	/*
 	   Py_ssize_t tp_basicsize, tp_itemsize; // For allocation
 
@@ -394,33 +399,38 @@ func (a *Type) IsSubtype(b *Type) bool {
 
 // Call type()
 func (t *Type) M__call__(args Tuple, kwargs StringDict) (Object, error) {
+	return t.CallKeywords(args, KeywordsOf(kwargs))
+}
+
+// CallKeywords makes an instance of a class, or calls the __call__ of an instance.
+func (t *Type) CallKeywords(args Tuple, keywords Keywords) (Object, error) {
 	if t.IsInstance() {
-		if res, ok, err := t.CallMethod("__call__", append(Tuple{t}, args...), kwargs); ok {
-			return res, err
+		if fn := t.Type().NativeGetAttrOrNil("__call__"); fn != nil {
+			return callSpecialKeywords(fn, append(Tuple{t}, args...), keywords)
 		}
 		return nil, ExceptionNewf(TypeError, "'%s' object is not callable", t.ObjectType.Name)
 	}
 	if meta := t.ObjectType; meta != TypeType && meta != nil {
 		if fn := meta.Lookup("__call__"); fn != nil && fn != Object(typeCall) {
-			return Call(fn, append(Tuple{t}, args...), kwargs)
+			return CallKeywords(fn, append(Tuple{t}, args...), keywords)
 		}
 	}
-	return t.construct(args, kwargs)
+	return t.construct(args, keywords)
 }
 
 // typeCall is type.__call__, for the __call__ of a metaclass.
 var typeCall *Method
 
 func init() {
-	typeCall = MustNewMethod("__call__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+	typeCall = MustNewMethod("__call__", func(self Object, args Tuple, keywords Keywords) (Object, error) {
 		class, ok := self.(*Type)
 		if !ok || class.IsInstance() {
 			return nil, ExceptionNewf(TypeError, "descriptor '__call__' requires a 'type' object")
 		}
-		return class.construct(args, kwargs)
+		return class.construct(args, keywords)
 	}, 0, "Call self as a function.")
 	TypeType.Dict["__call__"] = typeCall
-	TypeType.Dict["__new__"] = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+	TypeType.Dict["__new__"] = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, keywords Keywords) (Object, error) {
 		if len(args) == 0 {
 			return nil, ExceptionNewf(TypeError, "type.__new__(): not enough arguments")
 		}
@@ -428,7 +438,7 @@ func init() {
 		if !ok || !meta.IsSubtype(TypeType) {
 			return nil, ExceptionNewf(TypeError, "type.__new__(X): X is not a subtype of type")
 		}
-		return TypeNew(meta, args[1:], kwargs)
+		return typeNew(meta, args[1:], keywords)
 	}, 0, "__new__(metaclass, name, bases, dict) -> a new class")}
 	TypeType.Dict["mro"] = MustNewMethod("mro", func(self Object) (Object, error) {
 		mro, err := GetAttrString(self, "__mro__")
@@ -437,8 +447,8 @@ func init() {
 		}
 		return SequenceList(mro)
 	}, 0, "mro() -> the classes in which an attribute is looked up")
-	ObjectType.Dict["__init_subclass__"] = &ClassMethod{Callable: MustNewMethod("__init_subclass__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
-		if class, ok := self.(*Type); ok && len(kwargs) > 0 {
+	ObjectType.Dict["__init_subclass__"] = &ClassMethod{Callable: MustNewMethod("__init_subclass__", func(self Object, args Tuple, keywords Keywords) (Object, error) {
+		if class, ok := self.(*Type); ok && keywords.Len() > 0 {
 			return nil, ExceptionNewf(TypeError, "%s.__init_subclass__() takes no keyword arguments", class.Name)
 		}
 		return None, nil
@@ -446,7 +456,7 @@ func init() {
 }
 
 // construct makes an instance of a class.
-func (t *Type) construct(args Tuple, kwargs StringDict) (Object, error) {
+func (t *Type) construct(args Tuple, keywords Keywords) (Object, error) {
 	if t.Flags&TPFLAGS_IS_ABSTRACT != 0 {
 		return nil, t.abstractError()
 	}
@@ -470,16 +480,16 @@ func (t *Type) construct(args Tuple, kwargs StringDict) (Object, error) {
 		if static, ok := fn.(*StaticMethod); ok {
 			fn = static.Callable
 		}
-		obj, err = Call(fn, append(Tuple{t}, args...), kwargs)
+		obj, err = CallKeywords(fn, append(Tuple{t}, args...), keywords)
 	} else {
-		obj, err = t.New(t, args, kwargs)
+		obj, err = t.newInstance(t, args, keywords)
 	}
 	if err != nil {
 		return nil, err
 	}
 	// Ugly exception: when the call was type(something),
 	// don't call tp_init on the result.
-	if t == TypeType && len(args) == 1 && len(kwargs) == 0 {
+	if t == TypeType && len(args) == 1 && keywords.Len() == 0 {
 		return obj, nil
 	}
 	// If the returned object is not an instance of type,
@@ -488,13 +498,38 @@ func (t *Type) construct(args Tuple, kwargs StringDict) (Object, error) {
 		return obj, nil
 	}
 	objType := obj.Type()
-	if objType.Init != nil {
-		err = objType.Init(obj, args, kwargs)
+	if objType.Flags&TPFLAGS_HEAPTYPE != 0 {
+		err = objectInit(obj, args, keywords)
+	} else if objType.Init != nil {
+		err = objType.Init(obj, args, keywords.StringDict())
+	}
+	if err != nil {
+		return nil, err
+	}
+	return obj, nil
+}
+
+// newInstance calls t.New to make an instance of class. It keeps the order of the keyword
+// arguments when that matters.
+func (t *Type) newInstance(class *Type, args Tuple, keywords Keywords) (Object, error) {
+	if keywords.Len() < 2 {
+		return t.New(class, args, keywords.StringDict())
+	}
+	if t.IsSubtype(TypeType) {
+		return typeNew(class, args, keywords)
+	}
+	switch t {
+	case DictType, OrderedDictType, DefaultDictType, CounterType:
+		obj, err := t.New(class, args, nil)
 		if err != nil {
 			return nil, err
 		}
+		if t == CounterType {
+			return obj, obj.(*Dict).tally(nil, keywords, 1)
+		}
+		return obj, updateMapping(obj.(*Dict), keywords.Dict())
 	}
-	return obj, nil
+	return t.New(class, args, keywords.StringDict())
 }
 
 func (t *Type) abstractError() error {
@@ -517,7 +552,7 @@ func (t *Type) abstractError() error {
 }
 
 // objectNew is object.__new__, which makes an instance of the class it is given.
-var objectNew = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, kwargs StringDict) (Object, error) {
+var objectNew = &StaticMethod{Callable: MustNewMethod("__new__", func(self Object, args Tuple, keywords Keywords) (Object, error) {
 	if len(args) == 0 {
 		return nil, ExceptionNewf(TypeError, "object.__new__(): not enough arguments")
 	}
@@ -528,12 +563,12 @@ var objectNew = &StaticMethod{Callable: MustNewMethod("__new__", func(self Objec
 	if class.New == nil {
 		return nil, ExceptionNewf(TypeError, "cannot create '%s' instances", class.Name)
 	}
-	if len(args)+len(kwargs) > 1 && class.native == nil && class.Flags&TPFLAGS_BASE_EXC_SUBCLASS == 0 && !class.IsSubtype(TypeType) {
+	if len(args)+keywords.Len() > 1 && class.native == nil && class.Flags&TPFLAGS_BASE_EXC_SUBCLASS == 0 && !class.IsSubtype(TypeType) {
 		if fn := class.Lookup("__new__"); fn != nil && fn != ObjectType.Dict["__new__"] {
 			return nil, ExceptionNewf(TypeError, "object.__new__() takes exactly one argument (the type to instantiate)")
 		}
 	}
-	return class.New(class, args[1:], kwargs)
+	return class.newInstance(class, args[1:], keywords)
 }, 0, "__new__(class) -> a new instance of class")}
 
 // fullName returns the name of a class with its module, as CPython prints it.
@@ -1438,6 +1473,11 @@ func (t *Type) Alloc() *Type {
 
 // Create a new type
 func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
+	return typeNew(metatype, args, KeywordsOf(kwargs))
+}
+
+func typeNew(metatype *Type, args Tuple, keywords Keywords) (Object, error) {
+	kwargs := keywords.StringDict()
 	// fmt.Printf("TypeNew(type=%q, args=%v, kwargs=%v\n", metatype.Name, args, kwargs)
 	var nameObj, basesObj, orig_dictObj Object
 	var new_type, base, winner *Type
@@ -1488,7 +1528,7 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 
 	if winner != metatype {
 		if fn, ok := winner.Lookup("__new__").(*Function); ok { // Pass it to the winner
-			return Call(fn, append(Tuple{winner}, args...), kwargs)
+			return CallKeywords(fn, append(Tuple{winner}, args...), keywords)
 		}
 		metatype = winner
 	}
@@ -1530,139 +1570,7 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 		}
 	}
 
-	// Check for a __slots__ sequence variable in dict, and count it
-	slots, haveSlots := dict["__slots__"]
-	nslots := 0
-	// add_dict := 0
-	// add_weak := 0
-	// may_add_dict = base.tp_dictoffset == 0
-	// may_add_weak = base.tp_weaklistoffset == 0 && base.tp_itemsize == 0
-	if !haveSlots {
-		// if may_add_dict {
-		// 	add_dict++
-		// }
-		// if may_add_weak {
-		// 	add_weak++
-		// }
-	} else {
-		_ = slots
-		return nil, ExceptionNewf(SystemError, "Can't do __slots__ yet")
-		/* FIXME ignore slots for the moment
-		// Have slots
-
-		// Make it into a tuple
-		if PyUnicode_Check(slots) {
-			slots = PyTuple_Pack(1, slots)
-		} else {
-			slots = PySequence_Tuple(slots)
-		}
-		if slots == nil {
-			goto error
-		}
-		assert(PyTuple_Check(slots))
-
-		// Are slots allowed?
-		nslots = PyTuple_GET_SIZE(slots)
-		if nslots > 0 && base.tp_itemsize != 0 {
-			PyErr_Format(PyExc_TypeError,
-				"nonempty __slots__ not supported for subtype of '%s'",
-				base.tp_name)
-			goto error
-		}
-
-		// Check for valid slot names and two special cases
-		for i = 0; i < nslots; i++ {
-			PyObject * tmp = PyTuple_GET_ITEM(slots, i)
-			if !valid_identifier(tmp) {
-				goto error
-			}
-			assert(PyUnicode_Check(tmp))
-			if _PyUnicode_CompareWithId(tmp, &PyId___dict__) == 0 {
-				if !may_add_dict || add_dict {
-					PyErr_SetString(PyExc_TypeError,
-						"__dict__ slot disallowed: we already got one")
-					goto error
-				}
-				add_dict++
-			}
-			if PyUnicode_CompareWithASCIIString(tmp, "__weakref__") == 0 {
-				if !may_add_weak || add_weak {
-					PyErr_SetString(PyExc_TypeError,
-						"__weakref__ slot disallowed: either we already got one, or __itemsize__ != 0")
-					goto error
-				}
-				add_weak++
-			}
-		}
-
-		// Copy slots into a list, mangle names and sort them.
-		// Sorted names are needed for __class__ assignment.
-		// Convert them back to tuple at the end.
-
-		newslots = PyList_New(nslots - add_dict - add_weak)
-		for i, j = 0, 0; i < nslots; i++ {
-			tmp = PyTuple_GET_ITEM(slots, i)
-			if (add_dict &&
-				_PyUnicode_CompareWithId(tmp, &PyId___dict__) == 0) ||
-				(add_weak &&
-					PyUnicode_CompareWithASCIIString(tmp, "__weakref__") == 0) {
-				continue
-			}
-			tmp = _Py_Mangle(name, tmp)
-			if !tmp {
-				goto error
-			}
-			PyList_SET_ITEM(newslots, j, tmp)
-			if PyDict_GetItem(dict, tmp) {
-				PyErr_Format(PyExc_ValueError,
-					"%R in __slots__ conflicts with class variable",
-					tmp)
-				goto error
-			}
-			j++
-		}
-		assert(j == nslots-add_dict-add_weak)
-		nslots = j
-		Py_CLEAR(slots)
-		if PyList_Sort(newslots) == -1 {
-			goto error
-		}
-		slots = PyList_AsTuple(newslots)
-
-		// Secondary bases may provide weakrefs or dict
-		if nbases > 1 &&
-			((may_add_dict && !add_dict) ||
-				(may_add_weak && !add_weak)) {
-			for i = 0; i < nbases; i++ {
-				tmp = PyTuple_GET_ITEM(bases, i)
-				if tmp == base {
-					continue // Skip primary base
-				}
-				// assert(PyType_Check(tmp));
-				tmptype = tmp.(*Type)
-				if may_add_dict && !add_dict &&
-					tmptype.tp_dictoffset != 0 {
-					add_dict++
-				}
-				if may_add_weak && !add_weak &&
-					tmptype.tp_weaklistoffset != 0 {
-					add_weak++
-				}
-				if may_add_dict && !add_dict {
-					continue
-				}
-				if may_add_weak && !add_weak {
-					continue
-				}
-				// Nothing more to check
-				break
-			}
-		}
-		*/
-	}
-
 	// Allocate the type object
-	_ = nslots // FIXME
 	new_type = metatype.Alloc()
 	new_type.New = ObjectNew // FIXME metatype.New // FIXME?
 	if base.IsSubtype(BaseException) {
@@ -1684,8 +1592,31 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 	// Keep name and slots alive in the extended type object
 	et := new_type
 	et.Name = string(name)
-	// FIXME et.Slots = slots
-	slots = nil
+	if given, ok := dict["__slots__"]; ok {
+		slots, hasDict, err := readSlots(new_type, given, dict)
+		if err != nil {
+			return nil, err
+		}
+		new_type.noDict = !hasDict
+		for _, slot := range slots {
+			dict[slot.name] = slot
+			new_type.hasSlots = true
+		}
+	}
+	// The objects have a __dict__ when those of one of the bases have it
+	var slotted *Type
+	for _, base := range bases {
+		class := base.(*Type)
+		if class.Flags&TPFLAGS_HEAPTYPE != 0 && !class.noDict || class.IsSubtype(BaseException) || class.IsSubtype(TypeType) {
+			new_type.noDict = false
+		}
+		if b := class.slotBase(); b != nil {
+			if slotted != nil && !slotted.IsSubtype(b) && !b.IsSubtype(slotted) {
+				return nil, ExceptionNewf(TypeError, "multiple bases have instance lay-out conflict")
+			}
+			slotted = b
+		}
+	}
 
 	// Initialize tp_flags
 	new_type.Flags = TPFLAGS_DEFAULT | TPFLAGS_HEAPTYPE | TPFLAGS_BASETYPE
@@ -1745,82 +1676,6 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 	// 	}
 	// }
 
-	/*
-		// Add descriptors for custom slots from __slots__, or for __dict__
-		mp = PyHeapType_GET_MEMBERS(et)
-		slotoffset = base.tp_basicsize
-		if et.ht_slots != nil {
-			for i = 0; i < nslots; i++ {
-				mp.name = _PyUnicode_AsString(
-					PyTuple_GET_ITEM(et.ht_slots, i))
-				mp.new_type = T_OBJECT_EX
-				mp.offset = slotoffset
-
-				// __dict__ and __weakref__ are already filtered out
-				assert(strcmp(mp.name, "__dict__") != 0)
-				assert(strcmp(mp.name, "__weakref__") != 0)
-
-				slotoffset += 1 // FIXME sizeof(PyObject *);
-				mp++
-			}
-		}
-		if add_dict {
-			// if (base.tp_itemsize)
-			//     new_type.tp_dictoffset = -sizeof(PyObject *);
-			// else
-			//     new_type.tp_dictoffset = slotoffset;
-			slotoffset += 1 // sizeof(PyObject *);
-		}
-		if new_type.tp_dictoffset {
-			et.ht_cached_keys = _PyDict_NewKeysForClass()
-		}
-		if add_weak {
-			assert(!base.tp_itemsize)
-			new_type.tp_weaklistoffset = slotoffset
-			slotoffset += 1 // FIXME sizeof(PyObject *);
-		}
-		new_type.tp_basicsize = slotoffset
-		new_type.tp_itemsize = base.tp_itemsize
-		new_type.tp_members = PyHeapType_GET_MEMBERS(et)
-
-		if new_type.tp_weaklistoffset && new_type.tp_dictoffset {
-			new_type.tp_getset = subtype_getsets_full
-		} else if new_type.tp_weaklistoffset && !new_type.tp_dictoffset {
-			new_type.tp_getset = subtype_getsets_weakref_only
-		} else if !new_type.tp_weaklistoffset && new_type.tp_dictoffset {
-			new_type.tp_getset = subtype_getsets_dict_only
-		} else {
-			new_type.tp_getset = nil
-		}
-
-		// Special case some slots
-		if new_type.tp_dictoffset != 0 || nslots > 0 {
-			if base.tp_getattr == nil && base.tp_getattro == nil {
-				new_type.tp_getattro = PyObject_GenericGetAttr
-			}
-			if base.tp_setattr == nil && base.tp_setattro == nil {
-				new_type.tp_setattro = PyObject_GenericSetAttr
-			}
-		}
-		new_type.tp_dealloc = subtype_dealloc
-
-		// Enable GC unless there are really no instance variables possible
-		if !(new_type.tp_basicsize == sizeof(PyObject) &&
-			new_type.tp_itemsize == 0) {
-			new_type.tp_flags |= TPFLAGS_HAVE_GC
-		}
-
-		// Always override allocation strategy to use regular heap
-		new_type.tp_alloc = PyType_GenericAlloc
-		if new_type.tp_flags & TPFLAGS_HAVE_GC {
-			new_type.tp_free = PyObject_GC_Del
-			new_type.tp_traverse = subtype_traverse
-			new_type.tp_clear = subtype_clear
-		} else {
-			new_type.tp_free = PyObject_Del
-		}
-
-	*/
 	// Initialize the rest
 	err = new_type.Ready()
 	if err != nil {
@@ -1857,7 +1712,7 @@ func TypeNew(metatype *Type, args Tuple, kwargs StringDict) (Object, error) {
 			if err != nil {
 				return nil, err
 			}
-			if _, err := Call(method, nil, kwargs); err != nil {
+			if _, err := CallKeywords(method, nil, keywords); err != nil {
 				return nil, err
 			}
 			break
@@ -1946,6 +1801,10 @@ func excess_args(args Tuple, kwargs StringDict) bool {
 }
 
 func ObjectInit(self Object, args Tuple, kwargs StringDict) error {
+	return objectInit(self, args, KeywordsOf(kwargs))
+}
+
+func objectInit(self Object, args Tuple, keywords Keywords) error {
 	t := self.Type()
 	// FIXME bodge to compare function pointers
 	// if excess_args(args, kwargs) && (fmt.Sprintf("%p", t.New) == fmt.Sprintf("%p", ObjectNew) || fmt.Sprintf("%p", t.Init) != fmt.Sprintf("%p", ObjectInit)) {
@@ -1954,7 +1813,8 @@ func ObjectInit(self Object, args Tuple, kwargs StringDict) error {
 
 	// FIXME this isn't correct probably
 	// Check args for object()
-	if t == ObjectType && excess_args(args, kwargs) {
+	excess := len(args)+keywords.Len() > 0
+	if t == ObjectType && excess {
 		return ExceptionNewf(TypeError, "object.__init__() takes no parameters")
 	}
 
@@ -1968,11 +1828,11 @@ func ObjectInit(self Object, args Tuple, kwargs StringDict) error {
 			newArgs := make(Tuple, len(args)+1)
 			newArgs[0] = self
 			copy(newArgs[1:], args)
-			_, _, err := callSpecial(init, newArgs, kwargs)
+			_, err := callSpecialKeywords(init, newArgs, keywords)
 			if err != nil {
 				return err
 			}
-		} else if excess_args(args, kwargs) && t.native == nil && t.Flags&TPFLAGS_BASE_EXC_SUBCLASS == 0 && !t.IsSubtype(TypeType) && (t.Lookup("__new__") == nil || t.Lookup("__new__") == ObjectType.Dict["__new__"]) {
+		} else if excess && t.native == nil && t.Flags&TPFLAGS_BASE_EXC_SUBCLASS == 0 && !t.IsSubtype(TypeType) && (t.Lookup("__new__") == nil || t.Lookup("__new__") == ObjectType.Dict["__new__"]) {
 			return ExceptionNewf(TypeError, "%s() takes no arguments", t.Name)
 		}
 	}

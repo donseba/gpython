@@ -113,6 +113,7 @@ func NewMethod(name string, method interface{}, flags int, doc string) (*Method,
 	switch method.(type) {
 	case func(self Object, args Tuple) (Object, error):
 	case func(self Object, args Tuple, kwargs StringDict) (Object, error):
+	case func(self Object, args Tuple, keywords Keywords) (Object, error):
 	case func(Object) (Object, error):
 	case func(Object, Object) (Object, error):
 	case InternalMethod:
@@ -178,6 +179,8 @@ func (m *Method) Call(self Object, args Tuple) (res Object, err error) {
 		return f(self, args)
 	case func(self Object, args Tuple, kwargs StringDict) (Object, error):
 		return f(self, args, NewStringDict())
+	case func(self Object, args Tuple, keywords Keywords) (Object, error):
+		return f(self, args, Keywords{})
 	case func(Object) (Object, error):
 		if len(args) != 0 {
 			return nil, ExceptionNewf(TypeError, "%s() takes no arguments (%d given)", m.Name, len(args))
@@ -210,6 +213,8 @@ func (m *Method) CallWithKeywords(self Object, args Tuple, kwargs StringDict) (r
 	switch f := m.method.(type) {
 	case func(self Object, args Tuple, kwargs StringDict) (Object, error):
 		return f(self, args, kwargs)
+	case func(self Object, args Tuple, keywords Keywords) (Object, error):
+		return f(self, args, KeywordsOf(kwargs))
 	case func(self Object, args Tuple) (Object, error),
 		func(Object) (Object, error),
 		func(Object, Object) (Object, error):

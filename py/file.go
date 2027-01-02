@@ -10,6 +10,7 @@
 package py
 
 import (
+	"errors"
 	"io"
 	"os"
 	"syscall"
@@ -190,9 +191,10 @@ func (o *File) Close() (Object, error) {
 	return None, nil
 }
 
+// Flush does nothing, as what is written is not kept in a buffer. It does not wait for the
+// disk, which is what os.fsync() does.
 func (o *File) Flush() (Object, error) {
-	err := o.File.Sync()
-	if perr, ok := err.(*os.PathError); ok && perr.Err == os.ErrClosed {
+	if _, err := o.File.Stat(); errors.Is(err, os.ErrClosed) {
 		return nil, errClosed
 	}
 

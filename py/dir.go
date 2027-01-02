@@ -56,7 +56,7 @@ func Dir(v Object, limits *Limits) (*List, error) {
 	case *Module:
 		add(x.Globals)
 		return sortedNames(names), nil
-	case StringDict:
+	case StringDict, *Attributes:
 		// The keys of a dict are not attributes
 		addClass(x.Type())
 	case *Type:

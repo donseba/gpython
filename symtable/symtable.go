@@ -109,6 +109,8 @@ type SymTable struct {
 	Generator         bool      // true if namespace is a generator
 	Varargs           bool      // true if block has varargs
 	Varkeywords       bool      // true if block has varkeywords
+	Async             bool      // true if it is the block of an async def
+	Coroutine         bool      // true if the block awaits something, or is that of an async def
 	ReturnsValue      bool      // true if namespace uses return with an argument
 	Comprehension     bool      // true if the block is a comprehension or a generator expression
 	NeedsClassClosure bool      // for class scopes, true if a closure over __class__ should be created
@@ -205,17 +207,17 @@ func (st *SymTable) addArgumentsToSymbolTable(node *ast.Arguments) {
 	// skip default arguments inside function block
 	// XXX should ast be different?
 	for _, arg := range node.Args {
-		st.AddDef(node, arg.Arg, DefParam)
+		st.AddDef(arg, arg.Arg, DefParam)
 	}
 	for _, arg := range node.Kwonlyargs {
-		st.AddDef(node, arg.Arg, DefParam)
+		st.AddDef(arg, arg.Arg, DefParam)
 	}
 	if node.Vararg != nil {
-		st.AddDef(node, node.Vararg.Arg, DefParam)
+		st.AddDef(node.Vararg, node.Vararg.Arg, DefParam)
 		st.Varargs = true
 	}
 	if node.Kwarg != nil {
-		st.AddDef(node, node.Kwarg.Arg, DefParam)
+		st.AddDef(node.Kwarg, node.Kwarg.Arg, DefParam)
 		st.Varkeywords = true
 	}
 }
@@ -274,7 +276,7 @@ func (st *SymTable) Parse(Ast ast.Ast) {
 			return false
 		case *ast.FunctionDef:
 			// Add the function name to the SymTable
-			st.AddDef(node, node.Name, DefLocal)
+			st.AddDef(node, node.StoredName(), DefLocal)
 			name := string(node.Name)
 
 			// Walk these things in original symbol table
@@ -288,6 +290,7 @@ func (st *SymTable) Parse(Ast ast.Ast) {
 
 			// Make a new symtable
 			stNew := newSymTableBlock(Ast, FunctionBlock, name, st)
+			stNew.Async, stNew.Coroutine = node.Async, node.Async
 
 			// Add the arguments to the new symbol table
 			stNew.addArgumentsToSymbolTable(node.Args)
@@ -299,8 +302,22 @@ func (st *SymTable) Parse(Ast ast.Ast) {
 
 			// return false to stop the parse
 			return false
+		case *ast.Await:
+			st.Coroutine = true
+		case *ast.MatchAs:
+			if node.Name != "" {
+				st.AddDef(node, node.Name, DefLocal)
+			}
+		case *ast.MatchStar:
+			if node.Name != "" {
+				st.AddDef(node, node.Name, DefLocal)
+			}
+		case *ast.MatchMapping:
+			if node.Rest != "" {
+				st.AddDef(node, node.Rest, DefLocal)
+			}
 		case *ast.ClassDef:
-			st.AddDef(node, node.Name, DefLocal)
+			st.AddDef(node, node.StoredName(), DefLocal)
 			name := string(node.Name)
 			// Parse in the original symtable
 			for _, expr := range node.Bases {
@@ -435,6 +452,9 @@ func (st *SymTable) parseComprehension(Ast ast.Ast, scopeName string, generators
 	stNew := newSymTableBlock(Ast, FunctionBlock, scopeName, st)
 	stNew.Generator = isGenerator
 	stNew.Comprehension = true
+	for _, generator := range generators {
+		stNew.Coroutine = stNew.Coroutine || generator.Async
+	}
 	// Outermost iter is received as an argument
 	id := ast.Identifier(fmt.Sprintf(".%d", 0))
 	stNew.AddDef(Ast, id, DefParam)
@@ -457,6 +477,9 @@ func (st *SymTable) parseComprehension(Ast ast.Ast, scopeName string, generators
 		stNew.Parse(value)
 	}
 	stNew.Parse(elt)
+	if stNew.Coroutine && !isGenerator {
+		st.Coroutine = true // as it has to await the comprehension
+	}
 }
 
 // Add a symbol into the symble table

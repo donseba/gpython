@@ -21,6 +21,7 @@ func init() {
 	}{
 		{name: "__future__", doc: "Features that are not always on."},
 		{name: "abc", doc: "Classes with abstract methods."},
+		{name: "asyncio", doc: "Run async functions at the same time.", methods: asyncioMethods},
 		{name: "bisect", doc: "Find the position for a value in a sorted list."},
 		{name: "collections.abc", file: "collections_abc", doc: "Abstract classes for the methods of containers.", methods: []*py.Method{
 			py.MustNewMethod("_class_has_methods", classHasMethods, 0, "_class_has_methods(class, names)"),
@@ -38,7 +39,9 @@ func init() {
 		{name: "heapq", doc: "A list as a queue, which gives the smallest item first."},
 		{name: "operator", doc: "The operators as functions."},
 		{name: "statistics", doc: "Averages and other numbers about data.", methods: statisticsMethods},
-		{name: "types", doc: "The types that do not have a name in builtins."},
+		{name: "types", doc: "The types that do not have a name in builtins.", methods: []*py.Method{
+			py.MustNewMethod("coroutine", coroutine, 0, "coroutine(function) -> the generator function, of which the values can be awaited"),
+		}},
 		{name: "typing", doc: "Types for annotations.", methods: []*py.Method{
 			py.MustNewMethod("_globals_of", globalsOf, 0, "_globals_of(object) -> the names that the code of a function or class uses"),
 		}},

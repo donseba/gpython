@@ -37,7 +37,20 @@ def _fill(y, x, copied):
 
 
 def _is_instance(x):
-    return hasattr(x, "__dict__") and not isinstance(x, type) and _is_script(type(x))
+    return not isinstance(x, type) and _is_script(type(x))
+
+
+def _slots(x):
+    # The names of the __slots__ that have a value
+    names = []
+    for cls in type(x).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for name in (slots,) if isinstance(slots, str) else slots:
+            if name[:2] == "__" and name[-2:] != "__":
+                name = "_" + cls.__name__.lstrip("_") + name
+            if name not in ("__dict__", "__weakref__") and hasattr(x, name):
+                names.append(name)
+    return names
 
 
 def copy(x):
@@ -64,17 +77,21 @@ def copy(x):
     else:
         y = _new(x, cls)
     _fill(y, x, list(dict.items(x)) if isinstance(x, dict) else list(_native(x)) if isinstance(x, _containers) else ())
-    _set_state(y, x, x.__dict__)
+    _set_state(y, x, getattr(x, "__dict__", {}))
     return y
 
 
-def _set_state(y, x, state):
+def _set_state(y, x, state, memo=None):
     method = getattr(type(y), "__setstate__", None)
     if method is not None:
         getter = getattr(type(x), "__getstate__", None)
         method(y, state if getter is None else getter(x))
-    else:
+        return
+    if state:
         y.__dict__.update(state)
+    for name in _slots(x):
+        value = getattr(x, name)
+        object.__setattr__(y, name, value if memo is None else deepcopy(value, memo))
 
 
 def _check(x):
@@ -159,7 +176,7 @@ def _deep(x, cls, memo):
         _fill(y, x, [(deepcopy(name, memo), deepcopy(value, memo)) for name, value in dict.items(x)])
     elif isinstance(x, _containers):
         _fill(y, x, [deepcopy(item, memo) for item in _native(x)])
-    _set_state(y, x, deepcopy(x.__dict__, memo))
+    _set_state(y, x, deepcopy(getattr(x, "__dict__", {}), memo), memo)
     return y
 
 

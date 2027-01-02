@@ -27,6 +27,8 @@ Noteworthy: None is the 'nil' object; Ellipsis represents '...' in slices.`
 // Initialise the module
 func init() {
 	methods := []*py.Method{
+		py.MustNewMethod("aiter", builtin_aiter, 0, "aiter(iterable) -> its asynchronous iterator"),
+		py.MustNewMethod("anext", builtin_anext, 0, "anext(iterator[, default]) -> what to await for the next value"),
 		py.MustNewMethod("__build_class__", builtin___build_class__, 0, build_class_doc),
 		py.MustNewMethod("__import__", py.InternalMethodImport, 0, import_doc),
 		py.MustNewMethod("abs", builtin_abs, 0, abs_doc),
@@ -126,6 +128,9 @@ func init() {
 		"FileNotFoundError":         py.FileNotFoundError,
 		"FloatingPointError":        py.FloatingPointError,
 		"FutureWarning":             py.FutureWarning,
+		"BaseExceptionGroup":        py.BaseExceptionGroup,
+		"ExceptionGroup":            py.ExceptionGroup,
+		"StopAsyncIteration":        py.StopAsyncIteration,
 		"GeneratorExit":             py.GeneratorExit,
 		"IOError":                   py.OSError,
 		"ImportError":               py.ImportError,
@@ -435,7 +440,7 @@ const build_class_doc = `__build_class__(func, name, *bases, metaclass=None, **k
 
 Internal helper function used by the class statement.`
 
-func builtin___build_class__(self py.Object, args py.Tuple, kwargs py.StringDict) (py.Object, error) {
+func builtin___build_class__(self py.Object, args py.Tuple, keywords py.Keywords) (py.Object, error) {
 	if len(args) < 2 {
 		return nil, py.ExceptionNewf(py.TypeError, "__build_class__: not enough arguments")
 	}
@@ -453,9 +458,16 @@ func builtin___build_class__(self py.Object, args py.Tuple, kwargs py.StringDict
 		return nil, err
 	}
 
-	kwargs = kwargs.Copy()
-	meta := kwargs["metaclass"]
-	delete(kwargs, "metaclass")
+	var meta py.Object
+	var others py.Keywords
+	for i, name := range keywords.Names {
+		if name == "metaclass" {
+			meta = keywords.Values[i]
+		} else {
+			others.Add(name, keywords.Values[i])
+		}
+	}
+	keywords = others
 	if meta == nil {
 		meta = py.TypeType
 		if len(bases) > 0 {
@@ -472,7 +484,7 @@ func builtin___build_class__(self py.Object, args py.Tuple, kwargs py.StringDict
 		meta = metaclass
 	}
 
-	ns, cell, err := classBody(fn, meta, isClass && metaclass != py.TypeType, name, bases, kwargs)
+	ns, cell, err := classBody(fn, meta, isClass && metaclass != py.TypeType, name, bases, keywords)
 	if err != nil {
 		return nil, err
 	}
@@ -488,7 +500,7 @@ func builtin___build_class__(self py.Object, args py.Tuple, kwargs py.StringDict
 		}
 	}
 
-	class, err := py.Call(meta, py.Tuple{name, bases, ns}, kwargs)
+	class, err := py.CallKeywords(meta, py.Tuple{name, bases, ns}, keywords)
 	if err != nil {
 		return nil, err
 	}
@@ -500,11 +512,11 @@ func builtin___build_class__(self py.Object, args py.Tuple, kwargs py.StringDict
 
 // classBody runs the body of a class. It returns the names, and the cell for the class
 // that super() uses.
-func classBody(fn *py.Function, meta py.Object, prepares bool, name py.String, bases py.Tuple, kwargs py.StringDict) (ns, cell py.Object, err error) {
+func classBody(fn *py.Function, meta py.Object, prepares bool, name py.String, bases py.Tuple, keywords py.Keywords) (ns, cell py.Object, err error) {
 	if prepares {
 		prepare, err := py.GetAttrString(meta, "__prepare__")
 		if err == nil {
-			if ns, err = py.Call(prepare, py.Tuple{name, bases}, kwargs); err != nil {
+			if ns, err = py.CallKeywords(prepare, py.Tuple{name, bases}, keywords); err != nil {
 				return nil, nil, err
 			}
 			cell, err = vm.RunClassBody(fn.Context, fn.Code, fn.Globals, ns, fn.Closure)
@@ -826,6 +838,10 @@ func builtin_setattr(self py.Object, args py.Tuple) (py.Object, error) {
 		return nil, err
 	}
 
+	// The name can be a new one every time
+	if err := py.ContextLimits(self.(*py.Module).Context).Entry(); err != nil {
+		return nil, err
+	}
 	return py.SetAttr(v, name, value)
 }
 

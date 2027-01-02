@@ -150,6 +150,26 @@ const (
 	BUILD_MAP_UNPACK_WITH_CALL OpCode = 151
 	BUILD_TUPLE_UNPACK         OpCode = 152
 	BUILD_SET_UNPACK           OpCode = 153
+
+	// Async functions
+	MATCH_ENDS          OpCode = 46
+	WITH_CLEANUP_START  OpCode = 47
+	WITH_CLEANUP_FINISH OpCode = 48
+	BEFORE_ASYNC_WITH   OpCode = 49
+	GET_AITER           OpCode = 50
+	GET_ANEXT           OpCode = 51
+	ASYNC_NEXT          OpCode = 52
+	ASYNC_GEN_WRAP      OpCode = 53
+	GET_AWAITABLE       OpCode = 73
+	SETUP_ASYNC_WITH    OpCode = 154 // The size of the block
+
+	// The match statement
+	MATCH_START    OpCode = 155 // Number of names
+	LOAD_SMALL_INT OpCode = 156 // The number
+	MATCH_CAPTURE  OpCode = 157 // Depth of the list
+	MATCH_SEQUENCE OpCode = 158 // Number of items << 1, + 1 when there can be more
+	MATCH_MAPPING  OpCode = 159 // 1 with a **rest
+	MATCH_CLASS    OpCode = 160 // Number of positional patterns
 )
 
 // Rich comparison opcodes

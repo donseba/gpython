@@ -31,6 +31,7 @@ type Function struct {
 	Weakreflist List       // List of weak references
 	Annotations *Dict      // Annotations, or nil
 	Qualname    string     // The qualified name
+	attrs       attrOrder  // the order of Dict
 	Module      Object     // The __module__ attribute when it was set, or nil
 }
 
@@ -194,13 +195,14 @@ func init() {
 	}
 	FunctionType.Dict["__dict__"] = &Property{
 		Fget: func(self Object) (Object, error) {
-			return self.(*Function).Dict, nil
+			f := self.(*Function)
+			return attributesOf(f.Dict, &f.attrs, nil), nil
 		},
 		Fset: func(self, value Object) error {
 			f := self.(*Function)
-			dict, err := DictCheck(value)
+			dict, err := f.attrs.share(value)
 			if err != nil {
-				return ExceptionNewf(TypeError, "__dict__ must be set to a dict object")
+				return err
 			}
 			f.Dict = dict
 			return nil

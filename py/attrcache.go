@@ -80,7 +80,7 @@ func (l *Limits) lookupAttr(class *Type, name string) (method *Function, ordinar
 	setter := class.Lookup("__setattr__")
 	entry.method = method
 	entry.ordinary = class.Lookup("__getattribute__") == nil
-	entry.settable = setter == nil || setter == Object(objectSetAttr)
+	entry.settable = !class.noDict && (setter == nil || setter == Object(objectSetAttr))
 	return entry.method, entry.ordinary, entry.settable
 }
 
@@ -116,6 +116,6 @@ func (l *Limits) SetInstanceAttr(self Object, name string, value Object) bool {
 	if _, _, settable := l.lookupAttr(object.ObjectType, name); !settable {
 		return false
 	}
-	object.Dict[name] = value
+	object.setAttribute(name, value)
 	return true
 }

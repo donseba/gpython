@@ -22,3 +22,15 @@ func StoredNames(code *py.Code) []string {
 	}
 	return names
 }
+
+// localsInOrder returns the dict of locals().
+func localsInOrder(f *py.Frame) py.Object {
+	if f.Namespace != nil {
+		return f.Namespace
+	}
+	names := StoredNames(f.Code)
+	names = append(names, f.Code.Varnames...)
+	names = append(names, f.Code.Cellvars...)
+	names = append(names, f.Code.Freevars...)
+	return py.NewAttributes(f.Locals, names)
+}

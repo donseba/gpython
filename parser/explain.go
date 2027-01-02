@@ -45,6 +45,7 @@ func (x *yyLex) explain(source string, mode py.CompileMode) explanation {
 	if err != nil {
 		return explanation{py.SyntaxError, "invalid syntax", x.pos}
 	}
+	lex.soft = x.soft
 	e := &explainer{failed: x.count - 1}
 	var yylval yySymType
 	for {
@@ -107,7 +108,7 @@ func (e *explainer) kind(i int) int { return e.at(i).kind }
 // startsExpression returns whether an expression can start with the token.
 func (e *explainer) startsExpression(i int) bool {
 	switch e.kind(i) {
-	case NAME, NUMBER, STRING, '(', '[', '{', TRUE, FALSE, NONE, ELIPSIS, NOT, LAMBDA, '-', '+', '~':
+	case NAME, NUMBER, STRING, '(', '[', '{', TRUE, FALSE, NONE, ELIPSIS, NOT, LAMBDA, AWAIT, '-', '+', '~':
 		return true
 	}
 	return false
@@ -184,7 +185,7 @@ func (e *explainer) back(i, from int, stop func(kind int) bool) int {
 func endsTest(kind int) bool {
 	switch kind {
 	case ',', ':', '=', ';', IF, ELSE, LAMBDA, FOR, COLONEQ, RETURN, YIELD, FROM, IMPORT, ASSERT, DEL, RAISE, WHILE, ELIF, WITH,
-		AS, EXCEPT, PLUSEQ, MINUSEQ, STAREQ, DIVEQ, DIVDIVEQ, PERCEQ, ANDEQ, PIPEEQ, HATEQ, LTLTEQ, GTGTEQ, STARSTAREQ, NEWLINE, MINUSGT, '@':
+		AS, WITH_ITEMS, MATCH, CASE, EXCEPT, PLUSEQ, MINUSEQ, STAREQ, DIVEQ, DIVDIVEQ, PERCEQ, ANDEQ, PIPEEQ, HATEQ, LTLTEQ, GTGTEQ, STARSTAREQ, NEWLINE, MINUSGT, '@':
 		return true
 	}
 	return false
@@ -203,6 +204,7 @@ var blockNames = map[int]string{
 	IF: "'if' statement", ELIF: "'elif' statement", ELSE: "'else' statement", FOR: "'for' statement",
 	WHILE: "'while' statement", WITH: "'with' statement", TRY: "'try' statement", EXCEPT: "'except' statement",
 	FINALLY: "'finally' statement", DEF: "function definition", CLASS: "class definition",
+	MATCH: "'match' statement", CASE: "'case' statement", WITH_ITEMS: "'with' statement",
 }
 
 // find looks for a message. It returns false when nothing better than "invalid syntax" is
@@ -211,6 +213,9 @@ func (e *explainer) find() (explanation, bool) {
 	i := e.failed
 	failed := e.at(i)
 	start := e.statement(i)
+	if e.kind(start) == ASYNC {
+		start++
+	}
 	first := e.at(start)
 	message := func(pos ast.Pos, format string, args ...interface{}) (explanation, bool) {
 		return explanation{py.SyntaxError, fmt.Sprintf(format, args...), pos}, true
@@ -219,6 +224,9 @@ func (e *explainer) find() (explanation, bool) {
 	// The lines of a block
 	if e.kind(i-1) == NEWLINE && e.kind(i-2) == ':' {
 		header := e.at(e.statement(i - 1))
+		if header.kind == ASYNC {
+			header = e.at(e.statement(i-1) + 1)
+		}
 		if name, ok := blockNames[header.kind]; ok && failed.kind != INDENT {
 			if failed.kind == ENDMARKER || failed.kind == DEDENT && e.kind(i+1) == ENDMARKER {
 				failed = e.at(i - 1) // the end of the line with the :
@@ -251,7 +259,7 @@ func (e *explainer) find() (explanation, bool) {
 		case e.kind(i-1) == MINUSGT:
 			return message(failed.pos, "expected ':'")
 		}
-	case IF, ELIF, WHILE, WITH, CLASS, EXCEPT:
+	case IF, ELIF, WHILE, WITH, CLASS, EXCEPT, MATCH, CASE:
 		if failed.kind == NEWLINE && (complete || first.kind == EXCEPT && i == start+1) {
 			return message(failed.pos, "expected ':'")
 		}

@@ -37,28 +37,29 @@ const tabSize = 8
 // the methods Lex(*<prefix>SymType) int and Error(string).
 type yyLex struct {
 	reader        *bufio.Reader
-	filename      string     // name of the file being read
-	line          string     // current line being parsed
-	lastLine      string     // last line that was parsed
-	pos           ast.Pos    // current position within file
-	yylval        *yySymType // last token
-	eof           bool       // flag to show EOF was read
-	error         bool       // set if an error has ocurred
-	errorString   string     // the string of the error
-	errorPos      ast.Pos    // the position of the error
-	errorClass    *py.Type   // SyntaxError, IndentationError or TabError
-	lexError      bool       // whether the error is in a token
-	unclosed      bool       // whether the source ends in brackets
-	count         int        // number of tokens that were read
-	indentStack   []int      // indent stack to control INDENT / DEDENT tokens
-	tabStack      []int      // the indents when a tab counts as one space
-	state         int        // current state of state machine
-	currentIndent string     // whitespace at start of current line
-	interactive   bool       // set if mode "single" reading interactive input
-	exec          bool       // set if mode "exec" reading from file
-	brackets      []bracket  // the open brackets
-	mod           ast.Mod    // output
-	tokens        []int      // buffered tokens to output
+	filename      string          // name of the file being read
+	line          string          // current line being parsed
+	lastLine      string          // last line that was parsed
+	pos           ast.Pos         // current position within file
+	yylval        *yySymType      // last token
+	eof           bool            // flag to show EOF was read
+	error         bool            // set if an error has ocurred
+	errorString   string          // the string of the error
+	errorPos      ast.Pos         // the position of the error
+	errorClass    *py.Type        // SyntaxError, IndentationError or TabError
+	lexError      bool            // whether the error is in a token
+	unclosed      bool            // whether the source ends in brackets
+	count         int             // number of tokens that were read
+	indentStack   []int           // indent stack to control INDENT / DEDENT tokens
+	tabStack      []int           // the indents when a tab counts as one space
+	state         int             // current state of state machine
+	currentIndent string          // whitespace at start of current line
+	interactive   bool            // set if mode "single" reading interactive input
+	exec          bool            // set if mode "exec" reading from file
+	brackets      []bracket       // the open brackets
+	mod           ast.Mod         // output
+	tokens        []int           // buffered tokens to output
+	soft          map[ast.Pos]int // the tokens of findSoftKeywords
 }
 
 // Create a new lexer
@@ -240,6 +241,8 @@ var tokens = map[string]int{
 	"and":      AND,
 	"as":       AS,
 	"assert":   ASSERT,
+	"async":    ASYNC,
+	"await":    AWAIT,
 	"break":    BREAK,
 	"class":    CLASS,
 	"continue": CONTINUE,
@@ -282,6 +285,9 @@ func init() {
 	}
 	tokenToString[eof] = "eof"
 	tokenToString[eofError] = "eofError"
+	tokenToString[MATCH] = "match"
+	tokenToString[CASE] = "case"
+	tokenToString[WITH_ITEMS] = "with"
 	tokenToString[NEWLINE] = "NEWLINE"
 	tokenToString[ENDMARKER] = "ENDMARKER"
 	tokenToString[NAME] = "NAME"
@@ -581,6 +587,9 @@ func (x *yyLex) Lex(yylval *yySymType) (ret int) {
 			// Read a keyword or identifier if available
 			token, str := x.readIdentifierOrKeyword()
 			if token != eof {
+				if soft, ok := x.soft[yylval.pos]; ok {
+					token = soft
+				}
 				yylval.str = str
 				return token
 			}
@@ -1129,6 +1138,7 @@ func Parse(in io.Reader, filename string, mode py.CompileMode) (mod ast.Mod, err
 	if err != nil {
 		return nil, err
 	}
+	lex.findSoftKeywords(string(source), mode)
 	defer func() {
 		if r := recover(); r != nil {
 			err = py.MakeSyntaxError(r, filename, lex.pos.Lineno, lex.pos.ColOffset, lex.lastLine)

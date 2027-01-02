@@ -87,6 +87,11 @@ func setCtxs(yylex yyLexer, exprs []ast.Expr, ctx ast.ExprContext) {
 	arg		*ast.Arg
 	args		[]*ast.Arg
 	arguments	*ast.Arguments
+	pattern		ast.Pattern
+	patterns	[]ast.Pattern
+	matchcases	[]*ast.MatchCase
+	mapping		*ast.MatchMapping
+	matchclass	*ast.MatchClass
 }
 
 %type <obj> strings
@@ -113,6 +118,14 @@ func setCtxs(yylex yyLexer, exprs []ast.Expr, ctx ast.ExprContext) {
 %type <arg> vfpdeftest vfpdef optional_vfpdef tfpdeftest tfpdef optional_tfpdef
 %type <args> vfpdeftests vfpdeftests1 tfpdeftests tfpdeftests1
 %type <arguments> varargslist parameters optional_typedargslist typedargslist
+
+%type <stmt> match_stmt async_stmt
+%type <expr> match_subject guard await pattern_number signed_number pattern_strings pattern_attribute pattern_name mapping_key
+%type <pattern> pattern_top pattern_item pattern_as pattern_or pattern_closed
+%type <patterns> pattern_items pattern_ors
+%type <matchcases> case_blocks
+%type <mapping> mapping_items
+%type <matchclass> class_items
 
 %token NEWLINE
 %token ENDMARKER
@@ -179,6 +192,11 @@ func setCtxs(yylex yyLexer, exprs []ast.Expr, ctx ast.ExprContext) {
 %token WHILE // while
 %token WITH // with
 %token YIELD // yield
+%token ASYNC // async
+%token AWAIT // await
+%token MATCH // match at the start of a match statement
+%token CASE // case in a match statement
+%token WITH_ITEMS // with before ( when the items are in the brackets
 %token COLONEQ // :=
 
 %token '(' ')' '[' ']' ':' ',' ';' '+' '-' '*' '/' '|' '&' '<' '>' '=' '.' '%' '{' '}' '^' '~' '@'
@@ -322,6 +340,13 @@ classdef_or_funcdef:
 	{
 		$$ = $1
 	}
+|	ASYNC funcdef
+	{
+		node := $2.(*ast.FunctionDef)
+		node.Async = true
+		node.Pos = $<pos>1
+		$$ = node
+	}
 
 decorated:
 	decorators classdef_or_funcdef
@@ -357,6 +382,7 @@ parameters:
 	'(' optional_typedargslist ')'
 	{
 		$$ = $2
+		takeSlash(yylex, $$)
 	}
 
 optional_typedargslist:
@@ -379,6 +405,11 @@ tfpdeftest:
 	{
 		$$ = $1
 		$<expr>$ = $3
+	}
+|	'/'
+	{
+		$$ = &ast.Arg{Pos: $<pos>$, Arg: slashArg}
+		$<expr>$ = nil
 	}
 
 tfpdeftests:
@@ -408,7 +439,7 @@ tfpdeftests1:
 		$$ = append($$, $3)
 		if $<expr>3 != nil {
 			$<exprs>$ = append($<exprs>$, $<expr>3)
-		} else if len($<exprs>$) > 0 {
+		} else if len($<exprs>$) > 0 && $3.Arg != slashArg {
 			yylex.(*yyLex).errorAt($<pos>3, "parameter without a default follows parameter with a default")
 		}
 	}
@@ -506,6 +537,11 @@ vfpdeftest:
 		$$ = $1
 		$<expr>$ = $3
 	}
+|	'/'
+	{
+		$$ = &ast.Arg{Pos: $<pos>$, Arg: slashArg}
+		$<expr>$ = nil
+	}
 
 vfpdeftests:
 	{
@@ -534,7 +570,7 @@ vfpdeftests1:
 		$$ = append($$, $3)
 		if $<expr>3 != nil {
 			$<exprs>$ = append($<exprs>$, $<expr>3)
-		} else if len($<exprs>$) > 0 {
+		} else if len($<exprs>$) > 0 && $3.Arg != slashArg {
 			yylex.(*yyLex).errorAt($<pos>3, "parameter without a default follows parameter with a default")
 		}
 	}
@@ -1131,6 +1167,337 @@ compound_stmt:
 	{
 		$$ = $1
 	}
+|	match_stmt
+	{
+		$$ = $1
+	}
+|	async_stmt
+	{
+		$$ = $1
+	}
+
+async_stmt:
+	ASYNC funcdef
+	{
+		node := $2.(*ast.FunctionDef)
+		node.Async = true
+		node.Pos = $<pos>1
+		$$ = node
+	}
+|	ASYNC with_stmt
+	{
+		node := $2.(*ast.With)
+		node.Async = true
+		node.Pos = $<pos>1
+		$$ = node
+	}
+|	ASYNC for_stmt
+	{
+		node := $2.(*ast.For)
+		node.Async = true
+		node.Pos = $<pos>1
+		$$ = node
+	}
+
+match_stmt:
+	MATCH match_subject ':' NEWLINE INDENT case_blocks DEDENT
+	{
+		$$ = &ast.Match{StmtBase: ast.StmtBase{Pos: $<pos>$}, Subject: $2, Cases: $6}
+	}
+
+match_subject:
+	namedexpr_or_star_exprs optional_comma
+	{
+		$$ = tupleOrExpr($<pos>$, $1, $2)
+	}
+
+case_blocks:
+	CASE pattern_top guard ':' suite
+	{
+		$$ = []*ast.MatchCase{{Pos: $<pos>1, Pattern: $2, Guard: $3, Body: $5}}
+	}
+|	case_blocks CASE pattern_top guard ':' suite
+	{
+		$$ = append($$, &ast.MatchCase{Pos: $<pos>2, Pattern: $3, Guard: $4, Body: $6})
+	}
+
+guard:
+	{
+		$$ = nil
+	}
+|	IF namedexpr_test
+	{
+		$$ = $2
+	}
+
+pattern_top:
+	pattern_items optional_comma
+	{
+		if isSequence($1, $2) {
+			$$ = &ast.MatchSequence{PatternBase: ast.PatternBase{Pos: $<pos>$}, Patterns: $1}
+			if _, ok := $1[0].(*ast.MatchStar); ok && len($1) == 1 && !$2 {
+				yylex.(*yyLex).errorAt(yylex.(*yyLex).yylval.pos, "invalid syntax")
+			}
+		} else {
+			$$ = $1[0]
+		}
+	}
+
+pattern_items:
+	pattern_item
+	{
+		$$ = []ast.Pattern{$1}
+	}
+|	pattern_items ',' pattern_item
+	{
+		$$ = append($$, $3)
+	}
+
+pattern_item:
+	pattern_as
+	{
+		$$ = $1
+	}
+|	'*' NAME
+	{
+		name := $2
+		if name == "_" {
+			name = ""
+		}
+		$$ = &ast.MatchStar{PatternBase: ast.PatternBase{Pos: $<pos>$}, Name: ast.Identifier(name)}
+	}
+
+pattern_as:
+	pattern_or
+	{
+		$$ = $1
+	}
+|	pattern_or AS NAME
+	{
+		if $3 == "_" {
+			yylex.(*yyLex).errorAt($<pos>3, "cannot use '_' as a target")
+		}
+		$$ = &ast.MatchAs{PatternBase: ast.PatternBase{Pos: $<pos>$}, Pattern: $1, Name: ast.Identifier($3)}
+	}
+
+pattern_or:
+	pattern_ors
+	{
+		if len($1) == 1 {
+			$$ = $1[0]
+		} else {
+			$$ = &ast.MatchOr{PatternBase: ast.PatternBase{Pos: $<pos>$}, Patterns: $1}
+		}
+	}
+
+pattern_ors:
+	pattern_closed
+	{
+		$$ = []ast.Pattern{$1}
+	}
+|	pattern_ors '|' pattern_closed
+	{
+		$$ = append($$, $3)
+	}
+
+pattern_name:
+	NAME
+	{
+		$$ = &ast.Name{ExprBase: ast.ExprBase{Pos: $<pos>$}, Id: ast.Identifier($1), Ctx: ast.Load}
+	}
+|	pattern_attribute
+	{
+		$$ = $1
+	}
+
+pattern_attribute:
+	pattern_name '.' NAME
+	{
+		$$ = &ast.Attribute{ExprBase: ast.ExprBase{Pos: $<pos>$}, Value: $1, Attr: ast.Identifier($3), Ctx: ast.Load}
+	}
+
+signed_number:
+	NUMBER
+	{
+		$$ = number($<pos>$, $1, false)
+	}
+|	'-' NUMBER
+	{
+		$$ = number($<pos>$, $2, true)
+	}
+
+pattern_number:
+	signed_number
+	{
+		$$ = $1
+	}
+|	signed_number '+' NUMBER
+	{
+		$$ = complexNumber(yylex, $1, ast.Add, number($<pos>3, $3, false))
+	}
+|	signed_number '-' NUMBER
+	{
+		$$ = complexNumber(yylex, $1, ast.Sub, number($<pos>3, $3, false))
+	}
+
+pattern_strings:
+	strings
+	{
+		switch s := $1.(type) {
+		case py.String:
+			$$ = &ast.Str{ExprBase: ast.ExprBase{Pos: $<pos>$}, S: s}
+		case py.Bytes:
+			$$ = &ast.Bytes{ExprBase: ast.ExprBase{Pos: $<pos>$}, S: s}
+		default:
+			yylex.(*yyLex).errorAt($<pos>1, "patterns may only match literals and attribute lookups")
+			$$ = &ast.Str{ExprBase: ast.ExprBase{Pos: $<pos>$}}
+		}
+	}
+
+pattern_closed:
+	pattern_number
+	{
+		$$ = &ast.MatchValue{PatternBase: ast.PatternBase{Pos: $<pos>$}, Value: $1}
+	}
+|	pattern_strings
+	{
+		$$ = &ast.MatchValue{PatternBase: ast.PatternBase{Pos: $<pos>$}, Value: $1}
+	}
+|	NONE
+	{
+		$$ = &ast.MatchSingleton{PatternBase: ast.PatternBase{Pos: $<pos>$}, Value: py.None}
+	}
+|	TRUE
+	{
+		$$ = &ast.MatchSingleton{PatternBase: ast.PatternBase{Pos: $<pos>$}, Value: py.True}
+	}
+|	FALSE
+	{
+		$$ = &ast.MatchSingleton{PatternBase: ast.PatternBase{Pos: $<pos>$}, Value: py.False}
+	}
+|	pattern_name
+	{
+		if name, ok := $1.(*ast.Name); ok {
+			$$ = capture($<pos>$, string(name.Id))
+		} else {
+			$$ = &ast.MatchValue{PatternBase: ast.PatternBase{Pos: $<pos>$}, Value: $1}
+		}
+	}
+|	'(' ')'
+	{
+		$$ = &ast.MatchSequence{PatternBase: ast.PatternBase{Pos: $<pos>$}}
+	}
+|	'(' pattern_items optional_comma ')'
+	{
+		if isSequence($2, $3) {
+			$$ = &ast.MatchSequence{PatternBase: ast.PatternBase{Pos: $<pos>$}, Patterns: $2}
+		} else {
+			$$ = $2[0]
+		}
+	}
+|	'[' ']'
+	{
+		$$ = &ast.MatchSequence{PatternBase: ast.PatternBase{Pos: $<pos>$}}
+	}
+|	'[' pattern_items optional_comma ']'
+	{
+		$$ = &ast.MatchSequence{PatternBase: ast.PatternBase{Pos: $<pos>$}, Patterns: $2}
+	}
+|	'{' '}'
+	{
+		$$ = &ast.MatchMapping{PatternBase: ast.PatternBase{Pos: $<pos>$}}
+	}
+|	'{' mapping_items optional_comma '}'
+	{
+		$2.Pos = $<pos>1
+		$$ = $2
+	}
+|	pattern_name '(' ')'
+	{
+		$$ = &ast.MatchClass{PatternBase: ast.PatternBase{Pos: $<pos>$}, Cls: $1}
+	}
+|	pattern_name '(' class_items optional_comma ')'
+	{
+		$3.Pos = $<pos>1
+		$3.Cls = $1
+		$$ = $3
+	}
+
+mapping_key:
+	pattern_number
+	{
+		$$ = $1
+	}
+|	pattern_strings
+	{
+		$$ = $1
+	}
+|	NONE
+	{
+		$$ = &ast.NameConstant{ExprBase: ast.ExprBase{Pos: $<pos>$}, Value: py.None}
+	}
+|	TRUE
+	{
+		$$ = &ast.NameConstant{ExprBase: ast.ExprBase{Pos: $<pos>$}, Value: py.True}
+	}
+|	FALSE
+	{
+		$$ = &ast.NameConstant{ExprBase: ast.ExprBase{Pos: $<pos>$}, Value: py.False}
+	}
+|	pattern_attribute
+	{
+		$$ = $1
+	}
+
+mapping_items:
+	mapping_key ':' pattern_as
+	{
+		$$ = &ast.MatchMapping{Keys: []ast.Expr{$1}, Patterns: []ast.Pattern{$3}}
+	}
+|	STARSTAR NAME
+	{
+		if $2 == "_" {
+			yylex.(*yyLex).errorAt($<pos>2, "invalid syntax")
+		}
+		$$ = &ast.MatchMapping{Rest: ast.Identifier($2)}
+	}
+|	mapping_items ',' mapping_key ':' pattern_as
+	{
+		if $$.Rest != "" {
+			yylex.(*yyLex).errorAt($<pos>3, "invalid syntax")
+		}
+		$$.Keys = append($$.Keys, $3)
+		$$.Patterns = append($$.Patterns, $5)
+	}
+|	mapping_items ',' STARSTAR NAME
+	{
+		if $$.Rest != "" || $4 == "_" {
+			yylex.(*yyLex).errorAt($<pos>4, "invalid syntax")
+		}
+		$$.Rest = ast.Identifier($4)
+	}
+
+class_items:
+	pattern_as
+	{
+		$$ = &ast.MatchClass{Patterns: []ast.Pattern{$1}}
+	}
+|	NAME '=' pattern_as
+	{
+		$$ = &ast.MatchClass{KwdAttrs: []ast.Identifier{ast.Identifier($1)}, KwdPatterns: []ast.Pattern{$3}}
+	}
+|	class_items ',' pattern_as
+	{
+		if len($$.KwdAttrs) > 0 {
+			yylex.(*yyLex).errorAt($<pos>3, "positional patterns follow keyword patterns")
+		}
+		$$.Patterns = append($$.Patterns, $3)
+	}
+|	class_items ',' NAME '=' pattern_as
+	{
+		$$.KwdAttrs = append($$.KwdAttrs, ast.Identifier($3))
+		$$.KwdPatterns = append($$.KwdPatterns, $5)
+	}
 
 elifs:
 	{
@@ -1242,6 +1609,10 @@ with_stmt:
 	WITH with_items ':' suite
 	{
 		$$ = &ast.With{StmtBase: ast.StmtBase{Pos: $<pos>$}, Items: $2, Body: $4}
+	}
+|	WITH_ITEMS '(' with_items optional_comma ')' ':' suite
+	{
+		$$ = &ast.With{StmtBase: ast.StmtBase{Pos: $<pos>$}, Items: $3, Body: $7}
 	}
 
 with_item:
@@ -1359,6 +1730,7 @@ lambdef:
 	}
 |	LAMBDA varargslist ':' test
 	{
+		takeSlash(yylex, $2)
 		$$ = &ast.Lambda{ExprBase: ast.ExprBase{Pos: $<pos>$}, Args: $2, Body: $4}
 	}
 
@@ -1370,6 +1742,7 @@ lambdef_nocond:
 	}
 |	LAMBDA varargslist ':' test_nocond
 	{
+		takeSlash(yylex, $2)
 		$$ = &ast.Lambda{ExprBase: ast.ExprBase{Pos: $<pos>$}, Args: $2, Body: $4}
 	}
 
@@ -1595,6 +1968,21 @@ power:
 |	atom trailers STARSTAR factor
 	{
 		$$ = &ast.BinOp{ExprBase: ast.ExprBase{Pos: $<pos>$}, Left: applyTrailers($1, $2), Op: ast.Pow, Right: $4}
+	}
+
+|	await
+	{
+		$$ = $1
+	}
+|	await STARSTAR factor
+	{
+		$$ = &ast.BinOp{ExprBase: ast.ExprBase{Pos: $<pos>$}, Left: $1, Op: ast.Pow, Right: $3}
+	}
+
+await:
+	AWAIT atom trailers
+	{
+		$$ = &ast.Await{ExprBase: ast.ExprBase{Pos: $<pos>$}, Value: applyTrailers($2, $3)}
 	}
 
 // Trailers are half made Call, Attribute or Subscript
@@ -1999,6 +2387,28 @@ comp_for:
 		setCtx(yylex, c.Target, ast.Store)
 		$$ = []ast.Comprehension{c}
 		$$ = append($$, $<comprehensions>5...)
+	}
+|	ASYNC FOR exprlist IN or_test
+	{
+		c := ast.Comprehension{
+			Target: tupleOrExpr($<pos>$, $3, $<comma>3),
+			Iter: $5,
+			Async: true,
+		}
+		setCtx(yylex, c.Target, ast.Store)
+		$$ = []ast.Comprehension{c}
+	}
+|	ASYNC FOR exprlist IN or_test comp_iter
+	{
+		c := ast.Comprehension{
+			Target: tupleOrExpr($<pos>$, $3, $<comma>3),
+			Iter: $5,
+			Async: true,
+			Ifs: $6,
+		}
+		setCtx(yylex, c.Target, ast.Store)
+		$$ = []ast.Comprehension{c}
+		$$ = append($$, $<comprehensions>6...)
 	}
 
 comp_if:

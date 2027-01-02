@@ -142,6 +142,8 @@ func exprName(expr ast.Expr) string {
 		return "expression"
 	case *ast.GeneratorExp:
 		return "generator expression"
+	case *ast.Await:
+		return "await expression"
 	case *ast.Yield, *ast.YieldFrom:
 		return "yield expression"
 	case *ast.ListComp:
@@ -256,6 +258,40 @@ func checkGenerators(yylex yyLexer, call *ast.Call, comma bool) {
 		if x, ok := arg.(*ast.GeneratorExp); ok && posOf(x) == posOf(x.Elt) {
 			yylex.(*yyLex).errorAt(posOf(x), "Generator expression must be parenthesized")
 		}
+	}
+}
+
+// slashArg is the / in def f(a, /, b) while the parameters are read.
+const slashArg = "/"
+
+// takeSlash takes the / out of the parameters of a function.
+func takeSlash(yylex yyLexer, args *ast.Arguments) {
+	lex := yylex.(*yyLex)
+	var rest []*ast.Arg
+	slashes := 0
+	for i, arg := range args.Args {
+		switch {
+		case arg.Arg != slashArg:
+			rest = append(rest, arg)
+		case i == 0:
+			lex.errorAt(arg.Pos, "at least one argument must precede /")
+			return
+		case slashes > 0:
+			lex.errorAt(arg.Pos, "/ may appear only once")
+			return
+		default:
+			slashes++
+			args.Posonly = i
+		}
+	}
+	for _, arg := range args.Kwonlyargs {
+		if arg.Arg == slashArg {
+			lex.errorAt(arg.Pos, "/ must be ahead of *")
+			return
+		}
+	}
+	if slashes > 0 {
+		args.Args = rest
 	}
 }
 

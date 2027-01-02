@@ -18,6 +18,18 @@ def _function(): yield
 
 FunctionType = LambdaType = type(_function)
 GeneratorType = type(_function())
+
+
+async def _async(): pass
+
+
+async def _async_generator(): yield
+
+
+_value = _async()
+CoroutineType = type(_value)
+_value.close()
+AsyncGeneratorType = type(_async_generator())
 CodeType = type(_function.__code__)
 BuiltinFunctionType = BuiltinMethodType = type(len)
 
@@ -29,7 +41,8 @@ class _Class:
 MethodType = type(_Class().method)
 ModuleType = type(_abc)
 DynamicClassAttribute = property
-del _function, _Class
+MemberDescriptorType = type(type("_Slots", (), {"__slots__": "x"}).x)
+del _function, _Class, _async, _async_generator, _value
 
 
 class SimpleNamespace:

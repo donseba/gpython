@@ -1,0 +1,5 @@
+{'_A__x': 1, '_B__x': 9} (8, '__f', 'A.__f', 'B') (7, [0, 1], 1) 9 1
+'B' object has no attribute '__x'
+'A' object has no attribute '__f'
+{'_C__v': 1} {'__v': 1} ['_A__n', '_A__f', '_A__p']
+3

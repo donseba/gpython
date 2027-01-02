@@ -1,0 +1,52 @@
+1 5 <member 'x' of 'A' objects> ('x', 'y', '__p') False False
+AttributeError 'A' object has no attribute 'y'
+AttributeError 'A' object has no attribute 'z'
+AttributeError 'A' object attribute 'm' is read-only
+TypeError vars() argument must have __dict__ attribute
+AttributeError 'A' object has no attribute '__dict__'
+AttributeError y
+AttributeError 'A' object has no attribute 'z'
+AttributeError 'A' object has no attribute 'y'
+x
+{'q': 1} 2 3
+AttributeError 'C' object has no attribute 'q'
+1 3
+{'b': 2}
+ValueError 'a' in __slots__ conflicts with class variable
+TypeError __slots__ items must be strings, not 'int'
+TypeError __slots__ must be identifiers
+TypeError nonempty __slots__ not supported for subtype of 'int'
+AttributeError 'E' object has no attribute 'x'
+(1,)
+AttributeError 'E' object has no attribute 'q'
+TypeError multiple bases have instance lay-out conflict
+[1] 2
+AttributeError 'E' object has no attribute 'b'
+2 {'b': 3}
+1
+AttributeError 'E' object has no attribute 'x'
+1
+TypeError f() got multiple values for argument 'a'
+TypeError f() got multiple values for keyword argument 'a'
+TypeError Q.m() got multiple values for keyword argument 'a'
+TypeError dict() got multiple values for keyword argument 'a'
+TypeError Q() got multiple values for keyword argument 'a'
+TypeError print() got multiple values for keyword argument 'a'
+TypeError __dict__ must be set to a dictionary, not a 'int'
+TypeError vars() argument must have __dict__ attribute
+1 5
+1 3 C
+P(x=1, y=[]) ('x', 'y') {'x': 1, 'y': []} True P(x=1, y=[])
+AttributeError 'P' object has no attribute 'z'
+P(x=1)
+P(x=1)
+FrozenInstanceError cannot assign to field 'x'
+2 1 {'a': 1, 'b': 2} {'a': 1, 'b': 2}
+{'_N__a': 1, '_b': 2} 1 ['_N__f']
+{'z': 1, 'a': 2}
+{'a': 2, 'z': 3}
+1 {'u': 1}
+{'a': 1, 'b': 2, 'k': 1}
+{'_N__a': 1, '_b': 2, 'k0': 0}
+{'_N__a': 1, '_b': 2, 'k1': 1}
+{'_N__a': 1, '_b': 2, 'k2': 2}

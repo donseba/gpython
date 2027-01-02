@@ -96,6 +96,8 @@ When a limit is reached, `err` is the error of the Go context or a
     counted. `eval`, `exec` and `compile` in a script are counted.
   * A regular expression that needs a lot of time is stopped too.
   * A Go function that is given to a script has to watch the Go context itself.
+  * A Go function that needs the order of its keyword arguments gets them as `py.Keywords`:
+    `func(self py.Object, args py.Tuple, keywords py.Keywords) (py.Object, error)`
   * Use a `py.Context` from one goroutine at a time.
 
 ## Modules
@@ -109,6 +111,9 @@ These work without access to files, so they can be used in `Modules`:
     `strftime`, `strptime` and `fromisoformat`
   * `collections`: `namedtuple`, `deque`, `Counter`, `defaultdict`, `OrderedDict` and `ChainMap`
   * `itertools`
+  * `asyncio`, for tasks that wait for time and for each other: `run`, `gather`, `sleep`,
+    `wait_for`, `timeout`, `TaskGroup`, locks and queues. There are no threads, so
+    `to_thread` runs its function while the other tasks wait, and no sockets or subprocesses
   * `functools`, such as `lru_cache`, `partial`, `reduce` and `wraps`
   * `dataclasses`, `enum`, `abc`, `collections.abc`, `types` and `typing`
   * `copy`, `operator`, `heapq`, `bisect` and `statistics`
@@ -123,13 +128,15 @@ annotations of variables, `|` for dicts, dicts that keep their order, types such
 `list[int]` and `int | None`, `__init_subclass__`, `__set_name__`, `__class_getitem__`,
 and the newer methods of `str`, `int`, `dict`, `set` and `math`. Classes can extend
 `list`, `dict`, `str`, `int` and most other types, and have a metaclass. The messages of
-errors, also of most syntax errors, are those of CPython 3.12.
+errors, also of most syntax errors, are those of CPython 3.12. Also added: `match`,
+`async` and `await`, `__slots__`, `def f(a, /)`, private names such as `self.__x`,
+`with (...)` over more lines, and exception groups. Keyword arguments and the attributes
+of an object keep their order.
 Not supported:
 
-  * `match`, `async`, `@` as an operator, `def f(a, /)`, `with (...)` over more lines,
-    `except*`, `def f[T](x)` and `__slots__`
-  * the order of keyword arguments and of the attributes of an object: `dict(b=1, a=2)`,
-    `**kwargs` and `vars(x)` are sorted by name
+  * `@` as an operator, `except*`, `def f[T](x)` and `type X = ...`
+  * `bytearray` and `memoryview`, and most methods of `bytes`
+  * a warning for a coroutine that was never awaited
   * an instance with its own `__hash__` as the same key as a `str` or a number
   * generators that are not finished are not closed by themselves, so their `finally`
     only runs after `close()`

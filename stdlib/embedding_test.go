@@ -91,6 +91,13 @@ func TestDeadline(t *testing.T) {
 		"statistics":   "import statistics\nstatistics.mean(iter(int, 1))",
 		"deepcopy":     "import copy\nclass A:\n  def __deepcopy__(s, m):\n    while True: pass\ncopy.deepcopy([A()])",
 		"enum":         "from enum import *\nclass A(Enum):\n  @classmethod\n  def _missing_(c, v):\n    while True: pass\n  X = 1\nA(2)",
+		"match":        "class A:\n  __match_args__ = ('x',)\n  @property\n  def x(s):\n    while True: pass\nmatch A():\n  case A(1): pass",
+		"async":        "async def f():\n  while True: pass\nf().send(None)",
+		"await":        "class A:\n  def __await__(s): return s\n  def __iter__(s): return s\n  def __next__(s): return 1\nasync def f(): await A()\nc = f()\nwhile True: c.send(None)",
+		"async for":    "class A:\n  def __aiter__(s): return s\n  async def __anext__(s): return 1\nasync def f():\n  async for x in A(): pass\nf().send(None)",
+		"asyncio":      "import asyncio\nasync def f():\n  while True: await asyncio.sleep(0)\nasyncio.run(f())",
+		"async sleep":  "import asyncio\nasyncio.run(asyncio.sleep(1000))",
+		"alternatives": "s = 'match x:\\n case ' + '|'.join(map(str, range(5000))) + ': pass'\nwhile True: compile(s, 'x', 'exec')",
 		"dataclass":    "from dataclasses import *\n@dataclass\nclass A:\n  def __post_init__(s):\n    while True: pass\nA()",
 		"sumprod":      "import math\nmath.sumprod(iter(int, 1), iter(int, 1))",
 	} {
@@ -137,6 +144,14 @@ func TestMemory(t *testing.T) {
 		"dunder":            "'a'.__mul__(10**12)",
 		"dunder power":      "(3).__pow__(10**9)",
 		"map":               "list(map(('a' * 10**6).__mul__, [10**6]))",
+		"star pattern":      "l = [0] * 10**5\na = []\nwhile True:\n  match l:\n    case [*x]: a.append(x)",
+		"slots":             "class A: __slots__ = 'x'\na = []\nwhile True:\n  b = A()\n  b.x = 1\n  a.append(b)",
+		"setattr":           "class A: pass\ni = 0\nwhile True:\n  setattr(A, 'x%d' % i, 1)\n  i += 1",
+		"vars":              "class A: pass\na = A()\ni = 0\nwhile True:\n  vars(a)['x%d' % i] = 1\n  i += 1",
+		"keywords":          "def f(**k): return k\nd = {str(i): i for i in range(1000)}\na = []\nwhile True: a.append(f(**d))",
+		"arguments":         "def f(*a): return a\nd = [0] * 1000\na = []\nwhile True: a.append(f(*d))",
+		"async list":        "async def f():\n  while True: yield 1\nasync def g(): return [x async for x in f()]\ng().send(None)",
+		"tasks":             "import asyncio\nasync def f():\n  a = []\n  while True: a.append(asyncio.create_task(asyncio.sleep(1)))\nasyncio.run(f())",
 		"append":            "l = []\nwhile True: l.append(1)",
 		"dict":              "d = {}\ni = 0\nwhile True:\n  i += 1\n  d[i] = i",
 		"comprehension":     "[i for i in range(10**12)]",
@@ -315,6 +330,11 @@ func TestRecursion(t *testing.T) {
 		"own str":   "class A(str):\n  def __str__(s): return str(s)\nstr(A())",
 		"deepcopy":  "import copy\nl = []\nfor i in range(100000): l = [l]\ncopy.deepcopy(l)",
 		"asdict":    "from dataclasses import *\n@dataclass\nclass A:\n  x: object\na = A(1)\nfor i in range(100000): a = A(a)\nasdict(a)",
+		"await":     "async def f(): await f()\nf().send(None)",
+		"match":     "class A:\n  __match_args__ = ('x',)\n  @property\n  def x(s): return s\ndef f(v):\n  match v:\n    case A(x): f(x)\nf(A())",
+		"patterns":  "exec('match 1:\\n case ' + '[' * 100000 + ']' * 100000 + ': pass')",
+		"group":     "e = ValueError()\nfor i in range(100000): e = ExceptionGroup('x', [e])\nrepr(e)",
+		"split":     "e = ValueError()\nfor i in range(100000): e = ExceptionGroup('x', [e])\ne.split(KeyError)",
 		"plus":      "eval('1' + '+1' * 100000)",
 	} {
 		source := source
@@ -426,7 +446,7 @@ func TestConcurrent(t *testing.T) {
 		go func() {
 			defer wait.Done()
 			source := fmt.Sprintf(`
-import random
+import asyncio, random
 from dataclasses import dataclass
 from enum import Enum
 @dataclass
@@ -439,9 +459,14 @@ class A:
     n = %d
 d = {i: f"{i:>3}" for i in range(200)}
 s = {A.n} | {1}
-print(A.n, len(d), sorted([3, 1]), random.randint(%d, %d))`, i, i, i, i)
-			out, err := run(t, source, py.ContextOpts{Restricted: true, Modules: []string{"dataclasses", "enum", "random"}, MaxAlloc: 1 << 24})
-			if want := fmt.Sprintf("%d 200 [1, 3] %d\n", i, i); err != nil || out != want {
+async def work(n):
+    await asyncio.sleep(0.001)
+    match P(n):
+        case P(x): return x
+async def main(): return await asyncio.gather(work(%d), work(3))
+print(A.n, len(d), sorted([3, 1]), random.randint(%d, %d), asyncio.run(main()))`, i, i, i, i, i)
+			out, err := run(t, source, py.ContextOpts{Restricted: true, Modules: []string{"asyncio", "dataclasses", "enum", "random"}, MaxAlloc: 1 << 24})
+			if want := fmt.Sprintf("%d 200 [1, 3] %d [%d, 3]\n", i, i, i); err != nil || out != want {
 				t.Errorf("got %q, %v", out, err)
 			}
 		}()
@@ -509,8 +534,8 @@ except TypeError as e:
 	if err != nil || out != want {
 		t.Errorf("got %q, %v", out, err)
 	}
-	for _, source := range []string{"import types\ntypes.os", "import dataclasses\ndataclasses.sys.exit()", "import typing\nimport collections", "import enum\nenum.open", "import copy\ncopy.__builtins__['open']('/etc/hosts')"} {
-		if out, err := run(t, source, py.ContextOpts{Restricted: true, Modules: []string{"types", "dataclasses", "typing", "enum", "copy"}}); err == nil {
+	for _, source := range []string{"import types\ntypes.os", "import dataclasses\ndataclasses.sys.exit()", "import typing\nimport collections", "import asyncio\nasyncio.sys", "import asyncio\nimport time", "import enum\nenum.open", "import copy\ncopy.__builtins__['open']('/etc/hosts')"} {
+		if out, err := run(t, source, py.ContextOpts{Restricted: true, Modules: []string{"asyncio", "types", "dataclasses", "typing", "enum", "copy"}}); err == nil {
 			t.Errorf("%s: no error, got %q", source, out)
 		}
 	}

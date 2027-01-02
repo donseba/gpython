@@ -74,6 +74,71 @@ class Generator(Iterator):
             raise RuntimeError("generator ignored GeneratorExit")
 
 
+class Awaitable(metaclass=_Meta):
+    _methods = ("__await__",)
+
+    @_abstractmethod
+    def __await__(self): yield
+
+    __class_getitem__ = classmethod(_GenericAlias)
+
+
+class Coroutine(Awaitable):
+    _methods = ("__await__", "send", "throw", "close")
+
+    @_abstractmethod
+    def send(self, value): raise StopIteration
+
+    @_abstractmethod
+    def throw(self, typ, val=None, tb=None): raise typ
+
+    def close(self):
+        try:
+            self.throw(GeneratorExit)
+        except (GeneratorExit, StopIteration):
+            pass
+        else:
+            raise RuntimeError("coroutine ignored GeneratorExit")
+
+
+class AsyncIterable(metaclass=_Meta):
+    _methods = ("__aiter__",)
+
+    @_abstractmethod
+    def __aiter__(self): return AsyncIterator()
+
+    __class_getitem__ = classmethod(_GenericAlias)
+
+
+class AsyncIterator(AsyncIterable):
+    _methods = ("__anext__", "__aiter__")
+
+    @_abstractmethod
+    async def __anext__(self): raise StopAsyncIteration
+
+    def __aiter__(self): return self
+
+
+class AsyncGenerator(AsyncIterator):
+    _methods = ("__aiter__", "__anext__", "asend", "athrow", "aclose")
+
+    async def __anext__(self): return await self.asend(None)
+
+    @_abstractmethod
+    async def asend(self, value): raise StopAsyncIteration
+
+    @_abstractmethod
+    async def athrow(self, typ, val=None, tb=None): raise typ
+
+    async def aclose(self):
+        try:
+            await self.athrow(GeneratorExit)
+        except (GeneratorExit, StopAsyncIteration):
+            pass
+        else:
+            raise RuntimeError("asynchronous generator ignored GeneratorExit")
+
+
 class Sized(metaclass=_Meta):
     _methods = ("__len__",)
 

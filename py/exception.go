@@ -24,6 +24,7 @@ type Exception struct {
 	Cause           Object
 	SuppressContext bool
 	shared          bool       // made once for all scripts, so it must not change
+	attrs           attrOrder  // the order of Dict
 	Dict            StringDict // anything else that we want to stuff in
 }
 
@@ -536,6 +537,9 @@ func (e *Exception) M__str__() (Object, error) {
 	if !ok || len(args) == 0 {
 		return String(""), nil
 	}
+	if e.Base.IsSubtype(BaseExceptionGroup) {
+		return e.groupText()
+	}
 	if e.isSyntaxError() {
 		return String(fmt.Sprintf("%s (%v, line %v)", e.message(), filepath.Base(fmt.Sprint(e.Dict["filename"])), e.Dict["lineno"])), nil
 	}
@@ -564,27 +568,26 @@ func (e *Exception) M__str__() (Object, error) {
 	if e.Base.IsSubtype(KeyError) {
 		return Repr(args[0])
 	}
-	return Str(args[0])
+	// Exceptions in exceptions, without a function for every level
+	value := args[0]
+	for {
+		inner, ok := value.(*Exception)
+		if !ok || inner.Base.Flags&TPFLAGS_HEAPTYPE != 0 || inner.Base.IsSubtype(KeyError) || inner.Base.IsSubtype(BaseExceptionGroup) || inner.Base.IsSubtype(OSError) || inner.isSyntaxError() {
+			return Str(value)
+		}
+		args, ok := inner.Args.(Tuple)
+		if !ok || len(args) != 1 {
+			return Str(value)
+		}
+		value = args[0]
+	}
 }
 
 func (e *Exception) M__repr__() (Object, error) {
 	if method := e.Base.Lookup("__repr__"); method != nil {
 		return Call(method, Tuple{e}, nil)
 	}
-	typ := e.Base.Name
-	args := e.Args.(Tuple)
-	if len(args) == 0 {
-		return String(fmt.Sprintf("%s()", typ)), nil
-	}
-	if len(args) == 1 {
-		text, err := ReprAsString(args[0])
-		return String(typ + "(" + text + ")"), err
-	}
-	msg, err := args.M__repr__()
-	if err != nil {
-		return nil, err
-	}
-	return String(fmt.Sprintf("%s%s", typ, string(msg.(String)))), nil
+	return containerRepr(e)
 }
 
 // Check Interfaces
