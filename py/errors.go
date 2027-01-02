@@ -9,6 +9,7 @@ package py
 import (
 	"errors"
 	"io/fs"
+	"runtime"
 	"syscall"
 )
 
@@ -73,6 +74,16 @@ func isIndex(v Object) bool {
 	return ok
 }
 
+// windowsErrors has the numbers and texts that Python gives on Windows too, where the
+// system has others.
+var windowsErrors = map[*Type]Tuple{
+	FileNotFoundError:  {Int(2), String("No such file or directory")},
+	PermissionError:    {Int(13), String("Permission denied")},
+	FileExistsError:    {Int(17), String("File exists")},
+	NotADirectoryError: {Int(20), String("Not a directory")},
+	IsADirectoryError:  {Int(21), String("Is a directory")},
+}
+
 // NewOSError makes the exception for an error of a file, such as FileNotFoundError.
 func NewOSError(err error, filename string) *Exception {
 	class := OSError
@@ -96,7 +107,11 @@ func NewOSError(err error, filename string) *Exception {
 	if len(text) > 0 && text[0] >= 'a' && text[0] <= 'z' {
 		text[0] += 'A' - 'a'
 	}
-	e := exceptionNew(class, Tuple{Int(number), String(text)})
+	args := Tuple{Int(number), String(text)}
+	if known, ok := windowsErrors[class]; ok && runtime.GOOS == "windows" {
+		args = known
+	}
+	e := exceptionNew(class, args)
 	e.Dict["filename"] = String(filename)
 	return e
 }

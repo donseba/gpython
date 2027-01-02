@@ -8,18 +8,18 @@ async def work(n, d, fail=None):
     if fail: raise fail
     print("end", n); return n
 async def basics():
-    print(await asyncio.gather(work("a", .03), work("b", .01), work("c", .02)))
-    t = asyncio.create_task(work("d", .01), name="dd"); print(t.get_name(), t.done()); await t; print(t.done(), t.result())
+    print(await asyncio.gather(work("a", .15), work("b", .05), work("c", .1)))
+    t = asyncio.create_task(work("d", .05), name="dd"); print(t.get_name(), t.done()); await t; print(t.done(), t.result())
     for v in (ValueError("x"),):
-        try: await asyncio.gather(work("e", .01, v), work("f", .02))
+        try: await asyncio.gather(work("e", .05, v), work("f", .1))
         except ValueError as e: print("got", repr(e))
-    await asyncio.sleep(.03)
-    r = await asyncio.gather(work("g", .01, KeyError(1)), work("h", 0), return_exceptions=True); print(r)
-    try: await asyncio.wait_for(work("i", 1), .01)
+    await asyncio.sleep(.15)
+    r = await asyncio.gather(work("g", .05, KeyError(1)), work("h", 0), return_exceptions=True); print(r)
+    try: await asyncio.wait_for(work("i", 1), .05)
     except asyncio.TimeoutError as e: print("timeout", repr(e))
     print(await asyncio.wait_for(work("j", .001), 1))
     try:
-        async with asyncio.timeout(.01) as tm: await asyncio.sleep(1)
+        async with asyncio.timeout(.05) as tm: await asyncio.sleep(1)
     except TimeoutError: print("timeout2", tm.expired())
     t = asyncio.create_task(work("k", 1)); await asyncio.sleep(0); print(t.cancel()); 
     try: await t
@@ -31,11 +31,11 @@ async def basics():
 print(asyncio.run(basics()))
 async def groups():
     async with asyncio.TaskGroup() as tg:
-        a = tg.create_task(work(1, .02)); b = tg.create_task(work(2, .01))
+        a = tg.create_task(work(1, .1)); b = tg.create_task(work(2, .05))
     print(a.result(), b.result())
     try:
         async with asyncio.TaskGroup() as tg:
-            tg.create_task(work(3, .5)); tg.create_task(work(4, .01, ValueError("four"))); 
+            tg.create_task(work(3, .5)); tg.create_task(work(4, .05, ValueError("four"))); 
             await asyncio.sleep(1)
     except ExceptionGroup as eg: print(eg, repr(eg), eg.exceptions, eg.message, eg.split(ValueError), eg.subgroup(KeyError))
     try:
@@ -87,15 +87,15 @@ async def locks():
     except ValueError as er: print(er)
 asyncio.run(locks())
 async def waits():
-    ts = [asyncio.create_task(work(n, n/100)) for n in (1, 2, 3)]
+    ts = [asyncio.create_task(work(n, n/20)) for n in (1, 2, 3)]
     d, p = await asyncio.wait(ts, return_when=asyncio.FIRST_COMPLETED); print(len(d), len(p), d.pop().result())
     d, p = await asyncio.wait(p); print(len(d), len(p))
-    for c in asyncio.as_completed([work("x", .02), work("y", .01)]): print("as", await c)
-    f = asyncio.get_running_loop().create_future(); asyncio.get_running_loop().call_later(.01, f.set_result, 42); print(f, await f, f)
+    for c in asyncio.as_completed([work("x", .1), work("y", .05)]): print("as", await c)
+    f = asyncio.get_running_loop().create_future(); asyncio.get_running_loop().call_later(.05, f.set_result, 42); print(f, await f, f)
     try: f.set_result(3)
     except asyncio.InvalidStateError as e: print("inv")
-    t = asyncio.create_task(work("sh", .02))
-    try: await asyncio.wait_for(asyncio.shield(t), .005)
+    t = asyncio.create_task(work("sh", .1))
+    try: await asyncio.wait_for(asyncio.shield(t), .025)
     except TimeoutError: print("shielded", t.cancelled())
     print(await t, asyncio.current_task().get_name()[:5], len(asyncio.all_tasks()), asyncio.iscoroutinefunction(work), asyncio.iscoroutine(3))
     asyncio.get_running_loop().call_soon(print, "soon"); print("before"); await asyncio.sleep(0)
